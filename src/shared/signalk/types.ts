@@ -237,6 +237,9 @@ export interface ActiveRoute {
 }
 export interface CourseInfo {
   arrivalCircle?: number; // meters
+  // What makes the server move an active route on to its next point. Boat-wide, set by any client,
+  // and absent on servers whose Course API predates the setting.
+  autoAdvance?: 'off' | 'arrivalCircle' | 'perpendicular' | 'either';
   activeRoute?: ActiveRoute;
   nextPoint?: CoursePoint;
   previousPoint?: CoursePoint;

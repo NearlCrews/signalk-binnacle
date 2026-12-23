@@ -384,6 +384,17 @@ describe('SignalKStore', () => {
     expect(store.notificationsVersion).toBe(2);
   });
 
+  it('updates the notification mirror when only the location changes', () => {
+    const store = new SignalKStore();
+    const raised = { state: 'alarm', message: 'High temperature', location: 'Engine Room' };
+    store.applyFrame(frame({ 'notifications.x': raised }));
+    const before = store.notificationsVersion;
+    store.applyFrame(frame({ 'notifications.x': { ...raised } }));
+    expect(store.notificationsVersion).toBe(before);
+    store.applyFrame(frame({ 'notifications.x': { ...raised, location: 'Lazarette' } }));
+    expect(store.notificationsVersion).toBe(before + 1);
+  });
+
   it('updates the notification mirror when only acknowledgedAt changes', () => {
     const store = new SignalKStore();
     const status = {

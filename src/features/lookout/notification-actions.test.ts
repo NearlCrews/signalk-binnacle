@@ -54,6 +54,12 @@ describe('notificationLabel', () => {
     ).toBe('electrical.batteries.house');
   });
 
+  it('names the place on the vessel after the message', () => {
+    expect(
+      notificationLabel(notification({ message: 'High temperature', location: 'Engine Room' })),
+    ).toBe('High temperature (Engine Room)');
+  });
+
   it('strips only a leading notifications prefix', () => {
     expect(notificationLabel(notification({ message: '', path: 'custom.notifications.x' }))).toBe(
       'custom.notifications.x',

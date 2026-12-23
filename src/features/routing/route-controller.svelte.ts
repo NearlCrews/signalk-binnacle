@@ -533,7 +533,9 @@ export function createRouteController(deps: RouteControllerDeps) {
   // Arrival auto-advance is intentionally absolute and delayed briefly. Signal K may advance the
   // course itself at the arrival circle; rehydrating after the grace period lets that update win.
   // If the same point is still active, writing the captured target index is idempotent and cannot
-  // double-step when another station sends the same target concurrently.
+  // double-step when another station sends the same target concurrently. The boat's autoAdvance
+  // setting wins over this one: 'off' keeps the point until someone selects the next, and
+  // 'perpendicular' moves on only at the line through it, which the arrival circle comes before.
   function onArrivalAdvance(snapshot: ActiveRoute): void {
     if (
       blockedWrite(
@@ -567,6 +569,7 @@ export function createRouteController(deps: RouteControllerDeps) {
       if (sequence !== arrivalAdvanceSequence) return;
       const current = await hydrateAndSeedCourse();
       if (sequence !== arrivalAdvanceSequence) return;
+      if (current?.autoAdvance === 'off' || current?.autoAdvance === 'perpendicular') return;
       const active = current?.activeRoute;
       if (active?.href !== href || !Number.isInteger(active.pointIndex)) return;
       if ((active.pointIndex as number) >= target) return;

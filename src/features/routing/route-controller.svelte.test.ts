@@ -330,6 +330,27 @@ describe('createRouteController', () => {
     );
   });
 
+  it.each([
+    ['off', false],
+    ['perpendicular', false],
+    ['arrivalCircle', true],
+    ['either', true],
+  ] as const)(
+    'with the boat set to autoAdvance %s, advances at the circle: %s',
+    async (autoAdvance, advances) => {
+      const { controller } = makeController();
+      const activeRoute = { href: '/resources/routes/r1', pointIndex: 0, pointTotal: 3 };
+      vi.mocked(courseClient.hydrateCourse).mockResolvedValue({
+        info: { activeRoute, autoAdvance },
+      });
+
+      controller.onArrivalAdvance(activeRoute);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(courseClient.setActiveRoutePointIndex).toHaveBeenCalledTimes(advances ? 1 : 0);
+    },
+  );
+
   it('increments the traversal index on a reversed route', async () => {
     const { controller } = makeController();
     const activeRoute = {

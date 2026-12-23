@@ -602,9 +602,10 @@ must not be repeatable.
   the stream. Course
   MUTATIONS (activate a route, advance, clear) are v2 REST PUT and DELETE; the stream is read-only for
   course. The course state machine is built into the server core (present on any 2.x server); the
-  derived `calcValues` (XTE, VMG, DTW, BTW, ETA) come from a separate course-provider plugin that
-  ships by default but can be absent, so compute them client-side as a fallback (the
-  `navigation.closestApproach` degrade pattern). Autopilot uses the v2 API through a detected
+  derived `calcValues` (XTE, VMG, DTW, BTW, ETA) come from the course-provider plugin, part of the
+  server's own repository from 2.37.0, which ships by default but can be disabled, or absent on an
+  older server, so compute them client-side as a fallback (the `navigation.closestApproach` degrade
+  pattern). Autopilot uses the v2 API through a detected
   provider; missing capabilities must remain unavailable rather than appearing controllable.
 - Bundle the app's own assets locally (fonts, icons, worker): no CDN for code. The MAP base is
   the deliberate exception: it is an online vector tile source (OpenFreeMap), because shipping a

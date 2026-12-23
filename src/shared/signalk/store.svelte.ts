@@ -419,13 +419,14 @@ export class SignalKStore {
       return;
     }
     // Bump only on a real change: a persistent alarm republished identically every delta cycle
-    // must not rebuild every consumer's list per frame. State, message, id, position, method,
-    // createdAt, and the status fields carry everything the list and the audible gate read.
+    // must not rebuild every consumer's list per frame. State, message, location, id, position,
+    // method, createdAt, and the status fields carry everything the list and the audible gate read.
     const previous = this.#notifications.get(path);
     if (previous && typeof previous === 'object' && typeof value === 'object' && value) {
       const a = previous as {
         state?: unknown;
         message?: unknown;
+        location?: unknown;
         id?: unknown;
         position?: unknown;
         method?: unknown;
@@ -435,6 +436,7 @@ export class SignalKStore {
       const b = value as {
         state?: unknown;
         message?: unknown;
+        location?: unknown;
         id?: unknown;
         position?: unknown;
         method?: unknown;
@@ -444,6 +446,7 @@ export class SignalKStore {
       if (
         a.state === b.state &&
         a.message === b.message &&
+        a.location === b.location &&
         a.id === b.id &&
         a.createdAt === b.createdAt &&
         samePosition(a.position, b.position) &&

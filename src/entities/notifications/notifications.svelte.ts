@@ -9,6 +9,7 @@ import {
 export const MAX_ACTIVE_NOTIFICATIONS = 500;
 const MAX_NOTIFICATION_PATH_LENGTH = 512;
 const MAX_NOTIFICATION_MESSAGE_LENGTH = 2_048;
+const MAX_NOTIFICATION_LOCATION_LENGTH = 128;
 const MAX_NOTIFICATION_ID_LENGTH = 512;
 const MAX_NOTIFICATION_TIMESTAMP_LENGTH = 128;
 
@@ -19,6 +20,9 @@ export interface ActiveNotification {
   path: string;
   state: RaisedNotificationState;
   message: string;
+  // Where on the vessel the alert comes from ("Engine Room"), from server-api 2.38 and later. Not a
+  // geographic position.
+  location?: string;
   // The delivery methods the producer asked for, or undefined when the value carried no usable
   // method field. Absent and explicitly empty are different answers: a producer that never said
   // anything leaves the audible default to the consumer, while an explicit [] or ['visual'] is a
@@ -72,6 +76,7 @@ function parseNotification(
     path: safePath,
     state: state as RaisedNotificationState,
     message,
+    location: cleanBoundedText(raw.location, MAX_NOTIFICATION_LOCATION_LENGTH),
     method,
     activation,
     timestamp: cleanBoundedText(raw.createdAt, MAX_NOTIFICATION_TIMESTAMP_LENGTH),

@@ -6,6 +6,18 @@ All notable changes to Binnacle are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Show where on the vessel an alarm comes from, such as "High temperature (Engine Room)", in the
+  alarm strip, the Alarms panel, and the spoken announcement. Signal K server 2.38 and later sends
+  the location, and NMEA 2000 alerts carry it.
+
+### Fixed
+
+- Respect the boat's `autoAdvance` setting, which a coming Signal K server release adds to the
+  Course API. With it set to off or perpendicular, Binnacle no longer moves the route on at the
+  arrival circle.
+
 <a id="v0241"></a>
 
 ## [0.24.1] - 2026-10-18

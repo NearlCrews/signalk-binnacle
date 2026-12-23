@@ -63,6 +63,16 @@ describe('NotificationsStore', () => {
     });
   });
 
+  it('carries the place on the vessel, and drops one that is not usable text', () => {
+    const raise = { state: 'alarm', method: ['visual'], message: 'High temperature' };
+    const locationOf = (location: unknown) =>
+      setup({ 'notifications.x': { ...raise, location } }).notifications.list()[0].location;
+    expect(locationOf(' Engine Room ')).toBe('Engine Room');
+    expect(locationOf('')).toBeUndefined();
+    expect(locationOf({ latitude: 1, longitude: 2 })).toBeUndefined();
+    expect(locationOf('x'.repeat(200))).toBeUndefined();
+  });
+
   it('leaves the optional fields undefined for a bare v1 notification', () => {
     const { notifications } = setup({
       'notifications.x': { state: 'warn', method: ['visual'], message: 'Bare' },

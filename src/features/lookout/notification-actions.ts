@@ -3,10 +3,12 @@ import type { ActiveNotification } from '$entities/notifications';
 const NOTIFICATIONS_PATH_PREFIX = /^notifications\./;
 
 // What to call this alert on screen. A producer that raised one without a message still has to be
-// identifiable, so the path tail stands in for it. Shared so the panel and the strip can never name
-// the same alert differently.
+// identifiable, so the path tail stands in for it. The place on the vessel follows, as the
+// Notifications API asks of a client that shows the message. Shared so the panel and the strip can
+// never name the same alert differently.
 export const notificationLabel = (n: ActiveNotification): string =>
-  n.message || n.path.replace(NOTIFICATIONS_PATH_PREFIX, '');
+  (n.message || n.path.replace(NOTIFICATIONS_PATH_PREFIX, '')) +
+  (n.location ? ` (${n.location})` : '');
 
 // The grades that raise a surface: the alarm strip renders these two and nothing else, and the
 // assertive live region announces the same two, so a low-grade "warn" cannot interrupt a screen
