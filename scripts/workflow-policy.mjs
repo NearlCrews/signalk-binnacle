@@ -267,6 +267,68 @@ function jobCommands(job) {
   });
 }
 
+// The one form in which a job may run part of a suite: every shard of a matrix that counts itself, so
+// the list and the total cannot disagree and leave a share of the tests to no machine.
+const SHARD_ARGUMENTS =
+  '--fully-parallel --shard=$' + '{{ matrix.shard }}/$' + '{{ strategy.job-total }}';
+
+/**
+ * A workflow that splits a gate between jobs must still run all of it.
+ * @param {string} source
+ * @param {string} path
+ * @param {Record<string, string>} scripts
+ * @param {string} gate the package script whose every command the workflow's jobs must cover
+ * @param {string[]} projects every project in playwright.config.ts
+ * @returns {string[]}
+ */
+export function splitGateFailures(source, path, scripts, gate, projects) {
+  const failures = [];
+  const covered = new Set();
+  /** @type {Map<string, Set<string>>} */
+  const selected = new Map();
+  /** @param {string} leaf */
+  const cover = (leaf) => {
+    const names = [...leaf.matchAll(/ --project=(\S+)/gu)].map((match) => match[1]);
+    const command = leaf.replace(/ --project=\S+/gu, '');
+    if (names.length === 0) covered.add(command);
+    else selected.set(command, new Set([...(selected.get(command) ?? []), ...names]));
+  };
+  for (const [jobName, value] of Object.entries(record(parsedOrEmpty(source).jobs))) {
+    const job = record(value);
+    for (const { command } of jobCommands(job)) {
+      for (const leaf of leafCommands(command, scripts)) {
+        if (!leaf.includes('--shard')) {
+          cover(leaf);
+          continue;
+        }
+        const matrix = record(record(job.strategy).matrix);
+        const shards = Array.isArray(matrix.shard) ? matrix.shard : [];
+        const whole =
+          Object.keys(matrix).length === 1 &&
+          shards.length > 0 &&
+          shards.every((shard, index) => shard === index + 1);
+        if (whole && leaf.endsWith(` ${SHARD_ARGUMENTS}`)) {
+          cover(leaf.slice(0, -SHARD_ARGUMENTS.length - 1));
+        } else {
+          failures.push(
+            `${path}: job ${jobName} must run every shard: a matrix of only shard: [1, 2, ...] and ${SHARD_ARGUMENTS}.`,
+          );
+        }
+      }
+    }
+  }
+  for (const [command, names] of selected) {
+    const missing = projects.filter((project) => !names.has(project));
+    if (missing.length === 0) covered.add(command);
+    else failures.push(`${path}: no job runs the Playwright projects ${missing.join(', ')}.`);
+  }
+  for (const leaf of leafCommands(`npm run ${gate}`, scripts)) {
+    if (!covered.has(leaf))
+      failures.push(`${path}: no job runs "${leaf}", which ${gate} includes.`);
+  }
+  return failures;
+}
+
 /**
  * Every job that runs a browser suite must install each engine the suite launches, before it runs.
  * @param {string} source

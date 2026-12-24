@@ -32,12 +32,12 @@ jobs:
           # would need security-events: write on a job that reads workflow files.
           advanced-security: false
 
-  # The one full gate per push: the Node-independent checks, unit and Playwright browser tests,
-  # package integrity, and both dependency audits. The full audit gates every push because the
-  # shipped browser code is bundled from devDependencies.
+  # With the browser jobs below, the one full gate per push (verify:ci): the Node-independent checks,
+  # unit tests, package integrity, and both dependency audits. The full audit gates every push
+  # because the shipped browser code is bundled from devDependencies.
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,7 +60,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       # Install the supported npm outside the checkout. The bundled npm may be older than
       # devEngines permits, so it cannot safely inspect this package before the upgrade.
       - name: Install supported npm
@@ -70,13 +70,101 @@ jobs:
         # and Node 22 bundles one devEngines rejects, so there is no lockfile to install it from.
         run: npm install --global npm@11.19.0
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
-      - run: npm run verify:ci
+      # Vitest's browser mode needs Chromium alone, which runs on the libraries the runner already has.
+      - run: npx playwright install chromium
+        timeout-minutes: 5
+      - run: npm run verify:ci:checks
+
+  # The Playwright suite, split over machines because each one runs its tests one at a time:
+  # playwright.config.ts records why more workers on one machine made the suite flaky. The split is
+  # by engine first, so only the WebKit job depends on the Ubuntu mirror its libraries come from.
+  # --fully-parallel lets a shard end inside a file; without it the largest files land together.
+  browser-chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Cache the npm download cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Cache the Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install supported npm
+        working-directory: ${{ runner.temp }}
+        # zizmor: ignore[adhoc-packages] The pinned npm from packageManager, as in verify.
+        run: npm install --global npm@11.19.0
+      - run: npm ci
+      - run: npx playwright install chromium
+        timeout-minutes: 5
+      - run: npm run build
+      - run: >-
+          npm run test:e2e:gate -- --project=chromium --project=mariner --project=chromium-pwa
+          --fully-parallel --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Upload browser failure artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-failures
+          name: playwright-failures-chromium-${{ matrix.shard }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  browser-webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Cache the npm download cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Cache the Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-webkit-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install supported npm
+        working-directory: ${{ runner.temp }}
+        # zizmor: ignore[adhoc-packages] The pinned npm from packageManager, as in verify.
+        run: npm install --global npm@11.19.0
+      - run: npm ci
+      # Normally under two minutes. Some runners get an Ubuntu mirror so slow that this has taken
+      # over thirty, so stop early: a rerun gets another machine.
+      - run: npx playwright install --with-deps webkit
+        timeout-minutes: 5
+      - run: npm run build
+      - run: >-
+          npm run test:e2e:gate -- --project=webkit-smoke --project=webkit-ui
+          --project=webkit-live-safety --project=mobile-webkit-ui
+      - name: Upload browser failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-failures-webkit
           path: |
             playwright-report/
             test-results/
