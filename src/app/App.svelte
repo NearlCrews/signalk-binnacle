@@ -377,7 +377,7 @@ async function probeHistoryProviders(
 // engine, NMEA2000, autopilot, and plugin alarms all surface without Binnacle knowing any of them.
 const notificationsStore = new NotificationsStore(store);
 
-// The anchor watch: server-driven when the anchoralarm plugin answers, client-side otherwise. The
+// The anchor watch: server-driven when the server takes the drop, client-side otherwise. The
 // drag alarm mirrors the collision split: an audible tone here, the strip and live region below.
 const anchor = new AnchorWatch(store, vessel, clock);
 const anchorAlarm = new GatedAlarm(
@@ -1706,7 +1706,7 @@ const emergencySafetyActive = $derived(
     anchor.blindAlarm ||
     (shallowController.alarming && !shallowController.acknowledged) ||
     genericAlarms.some(
-      (notification) => notification.state === 'emergency' || notification.state === 'alarm',
+      (notification) => isRaisedNotification(notification) && !notification.acknowledged,
     ),
 );
 $effect(() => {

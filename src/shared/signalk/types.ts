@@ -51,6 +51,29 @@ export function isSoundingNotification(value: unknown): boolean {
   return state !== undefined && SOUNDING_NOTIFICATION_STATES.has(state);
 }
 
+const notificationStatus = (value: unknown): Partial<AlarmStatus> => {
+  const status = value && typeof value === 'object' ? (value as { status?: unknown }).status : null;
+  return status && typeof status === 'object' ? status : {};
+};
+
+// Whether someone on the boat has acknowledged this notifications.* value through the server.
+export function isAcknowledgedNotification(value: unknown): boolean {
+  return notificationStatus(value).acknowledged === true;
+}
+
+// Whether a sounding-grade notifications.* value still asks for sound. Silencing or acknowledging
+// an alarm at any station marks its status and drops 'sound' from its method, and every other
+// station is expected to follow. A value that names no usable method keeps its sound: an unheard
+// alarm is the failure mode that matters.
+export function notificationWantsSound(value: unknown): boolean {
+  const { silenced, acknowledged } = notificationStatus(value);
+  if (silenced === true || acknowledged === true) return false;
+  const method =
+    value && typeof value === 'object' ? (value as { method?: unknown }).method : undefined;
+  if (!Array.isArray(method)) return true;
+  return method.includes('sound') || (method.length > 0 && !method.includes('visual'));
+}
+
 // Whether a notifications.* value is currently raised: it carries a state string other than the
 // quiet normal and nominal grades. The store mirror admits exactly these, and the reconnect
 // reconcile keeps exactly these, so the two must share one predicate.

@@ -43,6 +43,7 @@ describe('isAudibleAlarmNotification', () => {
       ['a warning is not an alarm grade', { state: 'warn' }, false],
       ['an alert is not an alarm grade', { state: 'alert' }, false],
       ['a silenced alarm is quiet', { silenced: true }, false],
+      ['an acknowledged alarm is quiet', { acknowledged: true }, false],
       ['silence beats an explicit sound request', { silenced: true, method: ['sound'] }, false],
     ];
     for (const [name, overrides, expected] of cases) {
@@ -61,8 +62,10 @@ describe('selectGenericAlarms', () => {
       raised({ path: SK_PATHS.anchorNotification }),
       raised({ path: NOTIFICATION_PATH }),
     ];
+    // An acknowledged alarm has been seen, not resolved, so it stays.
     expect(selectGenericAlarms(list).map((n) => n.path)).toEqual([
       'notifications.environment.fire',
+      'notifications.electrical.batteries.house',
     ]);
   });
 

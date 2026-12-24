@@ -67,6 +67,8 @@ const WRITE_BLOCKED_WARNING =
   'The boat-wide alarm may not have reached the server. Server write access is needed.';
 const OFFLINE_WARNING =
   'The boat-wide alarm may not have reached the server. It retries when the connection returns.';
+const CLEAR_REFUSED_WARNING =
+  'This alarm could not be cleared from here. Clear it at the station that raised it, or acknowledge it to stop the sound here.';
 const UNCONFIRMED_WARNING = 'The boat-wide alarm has not been confirmed by the server yet.';
 
 export function createMobController(deps: MobControllerDeps) {
@@ -75,6 +77,10 @@ export function createMobController(deps: MobControllerDeps) {
   // The trigger's honesty channel: set when the boat-wide announcement may not have gone out
   // (write-blocked token, dead socket), cleared by a cancel or a later raise known to have landed.
   let mobPublishWarning = $state<string | undefined>();
+  // The alarms the server would not clear from here. It clears an alarm only for the station that
+  // raised it, so a cancel elsewhere must not read as cleared.
+  let refusedIds = $state<readonly string[]>([]);
+  const clearRefused = $derived(mob.remoteNotificationIds.some((id) => refusedIds.includes(id)));
   // A broad v1 clear was published while the socket was down, so it must go back out on reconnect
   // or every other station keeps alarming forever.
   let pendingClear = false;
@@ -106,9 +112,9 @@ export function createMobController(deps: MobControllerDeps) {
     }
   });
 
-  // Sound the man-overboard alarm while a mark is active and unacknowledged.
+  // Sound the man-overboard alarm while a mark is active and nobody has quieted it.
   $effect(() => {
-    mobAlarm.update(shouldSoundMobAlarm(mob.active, mob.acknowledged));
+    mobAlarm.update(shouldSoundMobAlarm(mob.active, mob.quieted));
   });
 
   // The MOB channel of the assertive live region, the most urgent announcement in the app. The
@@ -165,17 +171,20 @@ export function createMobController(deps: MobControllerDeps) {
   }
 
   function onCancel(): void {
-    const localWasActive = activeMark !== undefined;
+    // A mark restored after a reload is this station's own, though nothing raised it this session.
+    const ownMark = mob.hasLocalMark;
     activeMark = undefined;
     mobPublishWarning = undefined;
+    refusedIds = [];
     const streamedIds = mob.remoteNotificationIds;
     mob.cancel();
-    if (localWasActive || streamedIds.length === 0 || !deps.notificationsApi()) publishClear();
+    // Without the v2 API a published normal is the only clear there is, for any station's alarm.
+    if (ownMark || streamedIds.length === 0 || !deps.notificationsApi()) publishClear();
     if (!deps.notificationsApi() || streamedIds.length === 0) return;
     void resolveMobNotifications(streamedIds, (id) =>
       resolveNotification(deps.origin, deps.getToken(), id),
     ).then((cleared) => {
-      if (cleared.some((value) => !value) && activeMark === undefined) publishClear();
+      refusedIds = streamedIds.filter((_id, index) => !cleared[index]);
     });
   }
 
@@ -194,7 +203,7 @@ export function createMobController(deps: MobControllerDeps) {
       return mobAlert;
     },
     get mobPublishWarning() {
-      return mobPublishWarning;
+      return mobPublishWarning ?? (clearRefused ? CLEAR_REFUSED_WARNING : undefined);
     },
   };
 }

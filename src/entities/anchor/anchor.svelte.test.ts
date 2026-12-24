@@ -524,4 +524,21 @@ describe('AnchorWatch (server mode)', () => {
     );
     expect(anchor.acknowledged).toBe(false);
   });
+
+  it.each([
+    ['silenced', { method: ['visual'], status: { silenced: true } }, false],
+    ['acknowledged', { method: [], status: { acknowledged: true } }, true],
+  ])('goes quiet when another station has %s the drag alarm', (_name, extra, acknowledged) => {
+    const { store, anchor } = setup();
+    store.applyFrame(frame({ 'navigation.anchor.position': ANCHOR }));
+    const drag = { state: 'emergency', message: 'dragging', method: ['visual', 'sound'] };
+    store.applyFrame(frame({ 'notifications.navigation.anchor': drag }));
+    expect(anchor.quieted).toBe(false);
+    store.applyFrame(frame({ 'notifications.navigation.anchor': { ...drag, ...extra } }));
+    expect(anchor.quieted).toBe(true);
+    expect(anchor.dragging).toBe(true);
+    expect(anchor.acknowledged).toBe(acknowledged);
+    store.applyFrame(frame({ 'notifications.navigation.anchor': drag }));
+    expect(anchor.quieted).toBe(false);
+  });
 });

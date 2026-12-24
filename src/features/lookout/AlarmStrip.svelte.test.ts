@@ -122,6 +122,33 @@ describe('AlarmStrip quieted state', () => {
     expect(body).toContain('Silenced');
   });
 
+  it('stays up, marked Acknowledged, until the condition clears', () => {
+    const body = renderStrip({
+      notifications: [alert({ acknowledged: true, canAcknowledge: true })],
+      sounding: false,
+      onAcknowledge: () => {},
+    });
+
+    expect(body).toContain('is-ack');
+    expect(body).toContain('Engine overheating');
+    expect(body).toContain('Acknowledged');
+    expect(body).not.toContain('Silenced');
+    expect(body).toContain('Open Alarms');
+  });
+
+  it('speaks for an alarm nobody has acknowledged before a worse one somebody has', () => {
+    const body = renderStrip({
+      notifications: [
+        alert({ state: 'emergency', path: 'notifications.b', message: 'Fire', acknowledged: true }),
+        alert(),
+      ],
+    });
+
+    expect(body).toContain('Engine overheating');
+    expect(body).toContain('+1 more');
+    expect(body).not.toContain('is-ack');
+  });
+
   it('stays lit while one raised alarm is still unsilenced', () => {
     // sounding must be false here or the quieted derivation short-circuits on it and the
     // every-silenced check is never exercised; the assertion could then not fail.

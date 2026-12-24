@@ -15,10 +15,10 @@ vi.mock('$shared/signalk', async (importOriginal) => ({
 
 type SetupFlags = Partial<Record<'notificationsApi' | 'writeBlocked' | 'streamOpen', boolean>>;
 
-function setup(overrides: SetupFlags = {}) {
+function setup(overrides: SetupFlags = {}, seed?: Record<string, string>) {
   const flags = { notificationsApi: true, writeBlocked: false, streamOpen: true, ...overrides };
   const store = new SignalKStore();
-  const mob = new MobStore(store, new OwnVessel(store), undefined, createFakeStorage());
+  const mob = new MobStore(store, new OwnVessel(store), undefined, createFakeStorage(seed));
   const deps = {
     origin: 'http://sk',
     getToken: () => 'token',
@@ -200,6 +200,43 @@ describe('createMobController', () => {
       signalk.SK_PATHS.mobNotification,
       mobNotification(undefined, 2),
     );
+  });
+
+  it("keeps another station's alarm up, and says why, when the server will not clear it", async () => {
+    vi.mocked(signalk.resolveNotification).mockResolvedValue(false);
+    const test = setup();
+    const raise = (id: string) =>
+      test.store.applyFrame(
+        createFrameFactory()({ 'notifications.mob': { state: 'emergency', id } }),
+      );
+    raise('remote');
+    test.controller.onCancel();
+    await vi.waitFor(() =>
+      expect(test.controller.mobPublishWarning).toBe(
+        'This alarm could not be cleared from here. Clear it at the station that raised it, or acknowledge it to stop the sound here.',
+      ),
+    );
+    // A normal of our own would hide the alarm here while it stands at its source.
+    expect(test.publishDelta).not.toHaveBeenCalled();
+    expect(test.mob.active).toBe(true);
+
+    raise('another');
+    expect(test.controller.mobPublishWarning).toBeUndefined();
+  });
+
+  it('clears its own mark after a reload without asking the server to resolve it', () => {
+    const test = setup({}, { 'binnacle:mob': JSON.stringify({ epochMs: 5 }) });
+    test.store.applyFrame(
+      createFrameFactory()({
+        'notifications.mob': { ...mobNotification(undefined, 5), id: 'own' },
+      }),
+    );
+    test.controller.onCancel();
+    expect(test.publishDelta).toHaveBeenCalledExactlyOnceWith(
+      signalk.SK_PATHS.mobNotification,
+      mobClearNotification(),
+    );
+    expect(signalk.resolveNotification).not.toHaveBeenCalled();
   });
 
   it('warns when writes are blocked and clears the warning on cancel', () => {

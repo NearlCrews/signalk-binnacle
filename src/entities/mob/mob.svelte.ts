@@ -4,7 +4,13 @@ import { hasControlCharacters, isFiniteNumber, isRecord, type ReactiveClock } fr
 import { haversineMeters, rhumbBearingRad } from '$shared/nav';
 import { binnacleStorageKey } from '$shared/persistence';
 import { exactShapeCodec, PersistedValue, type StorageLike } from '$shared/settings';
-import { isSoundingNotification, type SignalKStore, SK_PATHS } from '$shared/signalk';
+import {
+  isAcknowledgedNotification,
+  isSoundingNotification,
+  notificationWantsSound,
+  type SignalKStore,
+  SK_PATHS,
+} from '$shared/signalk';
 
 const MAX_REMOTE_NOTIFICATIONS = 500;
 const MAX_NOTIFICATION_ID_LENGTH = 512;
@@ -39,6 +45,24 @@ function isExactMobShape(value: unknown): boolean {
     (isRecord(value.position) && Object.keys(value.position).length === 2);
   const expectedKeys = value.position === undefined ? 1 : 2;
   return Object.keys(value).length === expectedKeys && positionExact;
+}
+
+interface RemoteMobValue {
+  state?: unknown;
+  position?: unknown;
+  id?: unknown;
+  createdAt?: unknown;
+}
+
+// Whether a streamed alarm is this mark: the press time and position are immutable, so they
+// identify it.
+function carriesMark(value: RemoteMobValue, mark: MobMark): boolean {
+  if (value.createdAt !== new Date(mark.epochMs).toISOString()) return false;
+  return mark.position === undefined
+    ? value.position === undefined
+    : isLatLon(value.position) &&
+        value.position.latitude === mark.position.latitude &&
+        value.position.longitude === mark.position.longitude;
 }
 
 const mobMarkCodec = exactShapeCodec(validMark, isExactMobShape);
@@ -78,11 +102,7 @@ export class MobStore {
   }
 
   #remoteNotifications = $derived.by<
-    Array<{
-      path: string;
-      value: { state?: unknown; position?: unknown; id?: unknown; createdAt?: unknown };
-      activation: number;
-    }>
+    Array<{ path: string; value: RemoteMobValue; activation: number }>
   >(() => {
     void this.#store.notificationsVersion;
     const notifications = [];
@@ -122,14 +142,12 @@ export class MobStore {
   }
 
   confirmsMark(mark: MobMark): boolean {
-    return this.#remoteNotifications.some(({ value }) => {
-      if (value.createdAt !== new Date(mark.epochMs).toISOString()) return false;
-      return mark.position === undefined
-        ? value.position === undefined
-        : isLatLon(value.position) &&
-            value.position.latitude === mark.position.latitude &&
-            value.position.longitude === mark.position.longitude;
-    });
+    return this.#remoteNotifications.some(({ value }) => carriesMark(value, mark));
+  }
+
+  // Whether this station holds a mark of its own, including one restored after a reload.
+  get hasLocalMark(): boolean {
+    return this.#local !== null;
   }
 
   get actionContext(): string {
@@ -204,21 +222,42 @@ export class MobStore {
     return this.#distance;
   }
 
+  // Acknowledged here, or through the server at another station.
   get acknowledged(): boolean {
-    if (!this.#local && !this.#remoteActive) return false;
-    const localAcknowledged = !this.#local || this.#localAcknowledged;
-    const remoteAcknowledged =
-      !this.#remoteActive ||
-      this.#remoteNotifications.every(
-        ({ path, activation }) => this.#remoteAcknowledgedActivations[path] === activation,
-      );
-    return localAcknowledged && remoteAcknowledged;
+    return this.#handled(isAcknowledgedNotification);
   }
 
+  // True while the alarm should make no sound here: acknowledged, or silenced at another station.
+  // The strip stays up either way.
+  get quieted(): boolean {
+    return this.#handled((value) => !notificationWantsSound(value));
+  }
+
+  // Whether every mark raising this alarm has been dealt with, on this display or, by the given
+  // reading of its streamed value, elsewhere. This station's own mark is dealt with elsewhere only
+  // through its own echo, never through another station's alarm.
+  #handled(elsewhere: (value: RemoteMobValue) => boolean): boolean {
+    const local = this.#local;
+    if (!local && !this.#remoteActive) return false;
+    const localHandled =
+      !local ||
+      this.#localAcknowledged ||
+      this.#remoteNotifications.some(({ value }) => carriesMark(value, local) && elsewhere(value));
+    return (
+      localHandled &&
+      this.#remoteNotifications.every(
+        ({ path, activation, value }) =>
+          this.#remoteAcknowledgedActivations[path] === activation || elsewhere(value),
+      )
+    );
+  }
+
+  // The ids of the alarms other stations raised. This station's own is cleared by publishing.
   get remoteNotificationIds(): string[] {
     const ids = new Set<string>();
+    const local = this.#local;
     for (const { value } of this.#remoteNotifications) {
-      if (typeof value.id !== 'string') continue;
+      if (typeof value.id !== 'string' || (local && carriesMark(value, local))) continue;
       const id = value.id;
       if (
         !id ||
