@@ -4,7 +4,8 @@ import { NO_ANCHOR_TRANSPORT, resolveAnchorTransport } from './anchor-transport'
 
 const BASE = 'https://boat.example';
 const API = `${BASE}/signalk/v2/api/vessels/self/navigation/anchor`;
-const PLUGIN = `${BASE}/plugins/anchoralarm`;
+const PATHS = `${BASE}/signalk/v1/api/vessels/self/navigation/anchor`;
+const FIX = { position: { latitude: 10, longitude: 20 } };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -31,7 +32,7 @@ describe('resolveAnchorTransport', () => {
   it('standard drop posts drop then the radius', async () => {
     const mock = stubFetch({ ok: true });
     const transport = resolveAnchorTransport(BASE, () => 'tok', { standardApiAvailable: true });
-    await expect(transport.drop(45)).resolves.toBe(true);
+    await expect(transport.drop(45, FIX)).resolves.toBe(true);
     const urls = mock.mock.calls.map((call) => call[0]);
     expect(urls).toEqual([`${API}/drop`, `${API}/radius`]);
     const radiusInit = mock.mock.calls[1][1];
@@ -41,39 +42,39 @@ describe('resolveAnchorTransport', () => {
   it('standard drop fails without attempting the radius when the drop is refused', async () => {
     const mock = stubFetch({ ok: false });
     const transport = resolveAnchorTransport(BASE, () => undefined, { standardApiAvailable: true });
-    await expect(transport.drop(45)).resolves.toBe(false);
+    await expect(transport.drop(45, FIX)).resolves.toBe(false);
     expect(mock.mock.calls.map((call) => call[0])).toEqual([`${API}/drop`]);
   });
 
   it('standard drop still succeeds when only the radius call fails', async () => {
     stubFetch((url) => ({ ok: !url.endsWith('/radius') }));
     const transport = resolveAnchorTransport(BASE, () => undefined, { standardApiAvailable: true });
-    await expect(transport.drop(45)).resolves.toBe(true);
+    await expect(transport.drop(45, FIX)).resolves.toBe(true);
   });
 
-  it('falls back to the plugin endpoints when the standard API is absent', async () => {
+  it('falls back to the standard paths of the anchor alarm plugin when the standard API is absent', async () => {
     const mock = stubFetch({ ok: true });
     const transport = resolveAnchorTransport(BASE, () => 'tok', { standardApiAvailable: false });
     expect(transport.kind).toBe('plugin');
     expect(transport.reposition).toBeUndefined();
-    await expect(transport.drop(45)).resolves.toBe(true);
+    await expect(transport.drop(45, FIX)).resolves.toBe(true);
     await transport.setRadius(60);
     await transport.raise();
     await transport.setPosition({ latitude: 1.5, longitude: -2.5 });
     const urls = mock.mock.calls.map((call) => call[0]);
     expect(urls).toEqual([
-      `${PLUGIN}/dropAnchor`,
-      `${PLUGIN}/setRadius`,
-      `${PLUGIN}/raiseAnchor`,
-      `${BASE}/signalk/v1/api/vessels/self/navigation/anchor/position`,
+      `${PATHS}/maxRadius`,
+      `${PATHS}/position`,
+      `${PATHS}/maxRadius`,
+      `${PATHS}/position`,
+      `${PATHS}/position`,
     ]);
-    expect(JSON.parse(mock.mock.calls[0][1]?.body as string)).toEqual({ radius: 45 });
   });
 
   it('the none transport refuses every action without touching the network', async () => {
     const mock = stubFetch({ ok: true });
     expect(NO_ANCHOR_TRANSPORT.kind).toBe('none');
-    await expect(NO_ANCHOR_TRANSPORT.drop(45)).resolves.toBe(false);
+    await expect(NO_ANCHOR_TRANSPORT.drop(45, FIX)).resolves.toBe(false);
     await expect(NO_ANCHOR_TRANSPORT.raise()).resolves.toBe(false);
     await expect(NO_ANCHOR_TRANSPORT.setRadius(60)).resolves.toBe(false);
     await expect(NO_ANCHOR_TRANSPORT.setPosition({ latitude: 1.5, longitude: -2.5 })).resolves.toBe(

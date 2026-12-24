@@ -6,6 +6,7 @@ import {
   setRadiusViaApi,
 } from './anchor-api-client';
 import {
+  type AnchorDropFix,
   dropAnchorOnServer,
   putServerAnchorPosition,
   raiseServerAnchor,
@@ -21,7 +22,8 @@ type AnchorTransportKind = 'standard' | 'plugin' | 'none';
 
 export interface AnchorTransport {
   kind: AnchorTransportKind;
-  drop(radiusMeters: number): Promise<boolean>;
+  // The standard API takes its position from the server's own fix; the plugin path is given one.
+  drop(radiusMeters: number, fix: AnchorDropFix): Promise<boolean>;
   raise(): Promise<boolean>;
   setRadius(radiusMeters: number): Promise<boolean>;
   setPosition(position: LatLon): Promise<boolean>;
@@ -54,7 +56,7 @@ export function resolveAnchorTransport(
   if (!opts.standardApiAvailable) {
     return {
       kind: 'plugin',
-      drop: (radiusMeters) => dropAnchorOnServer(base, getToken(), radiusMeters),
+      drop: (radiusMeters, fix) => dropAnchorOnServer(base, getToken(), radiusMeters, fix),
       raise: () => raiseServerAnchor(base, getToken()),
       setRadius: (radiusMeters) => setServerRadius(base, getToken(), radiusMeters),
       setPosition: (position) => putServerAnchorPosition(base, getToken(), position),
