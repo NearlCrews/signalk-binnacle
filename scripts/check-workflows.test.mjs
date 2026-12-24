@@ -80,6 +80,24 @@ test('comments cannot provide missing commands or publish requirements', () => {
   );
 });
 
+test('keeps every schedule in weekly.yml', () => {
+  const scheduled = `on:\n  schedule:\n    - cron: '0 7 * * 1'\n${workflow([setup, bootstrap, install])}`;
+  assert.match(check(scheduled).join('\n'), /only weekly\.yml may hold a schedule/u);
+  assert.deepEqual(workflowFailures(scheduled, '.github/workflows/weekly.yml', '11.19.0'), []);
+  assert.deepEqual(check(scheduled.replace(/schedule:\n.*\n/u, 'push:\n')), []);
+});
+
+test('rejects a stored npm token, which trusted publishing replaces', () => {
+  const publish = `${workflow([setup, bootstrap, '      - run: npm publish ./artifacts/*.tgz --provenance --access public'])}`;
+  const path = '.github/workflows/publish.yml';
+  assert.deepEqual(workflowFailures(publish, path, '11.19.0'), []);
+  const env = `        env:\n          NODE_AUTH_TOKEN: \${{ secrets.NPM_TOKEN }}\n`;
+  assert.match(
+    workflowFailures(publish + env, path, '11.19.0').join('\n'),
+    /must not use a stored npm token/u,
+  );
+});
+
 test('rejects malformed YAML and duplicate job keys', () => {
   assert.match(check('jobs: [').join('\n'), /invalid YAML/u);
   assert.match(check('jobs: {}\njobs: {}').join('\n'), /invalid YAML/u);

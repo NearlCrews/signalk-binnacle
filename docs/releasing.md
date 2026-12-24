@@ -138,17 +138,15 @@ Only after the owner explicitly approves publication:
 
 The workflow rejects a tag that disagrees with `package.json` or points to a commit outside `main`.
 
-The publish job requests `id-token: write` and adds npm provenance. Keep `NPM_TOKEN` configured until
-the npm package has a verified trusted-publisher binding. An npm package owner must add a GitHub
-Actions trusted publisher for organization `NearlCrews`, repository `signalk-binnacle`, and workflow
-`publish.yml`. Allow the `npm publish` action, and leave the environment unset unless the publish job
-is later assigned a matching GitHub environment. Trusted publishing requires the existing
-GitHub-hosted runner and `id-token: write` permission.
+The publish job uses npm trusted publishing: npm exchanges the job's `id-token: write` identity for a
+short-lived credential, so the repository stores no npm token, and the release carries provenance.
 
-Migrating to token-free publishing requires an owner to configure that external npm setting, run a
-successful approved release, verify provenance and package ownership, and only then remove the
-`NODE_AUTH_TOKEN` workflow environment entry and the `NPM_TOKEN` repository secret. Repository code
-alone cannot prove or create the npm-side binding.
+An npm package owner must add the trusted publisher on the npm website before the first release that uses
+it: GitHub Actions, organization `NearlCrews`, repository `signalk-binnacle`, workflow `publish.yml`,
+the `npm publish` action allowed, and no environment. Add it shortly before the release, because npm
+drops an entry that has not published within two days. Without it, the publish step fails and nothing
+is released; add the entry, then rerun the failed job. After the first release that publishes this
+way, delete the `NPM_TOKEN` repository secret.
 
 Keep the downloaded tarball argument explicitly relative, such as `./artifacts/*.tgz`. Without the
 `./` prefix, npm can interpret the path as GitHub shorthand instead of a local package archive.

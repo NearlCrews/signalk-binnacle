@@ -5,14 +5,15 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  schedule:
-    - cron: '0 7 * * 1'
+  # weekly.yml calls this, so new queries reach unchanged code.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Spelled out because github.workflow names the caller in a called workflow.
+  group: codeql-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

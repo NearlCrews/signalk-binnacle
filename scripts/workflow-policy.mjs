@@ -46,6 +46,16 @@ export function workflowFailures(source, path, npmVersion) {
   } catch (error) {
     return [`${path}: invalid YAML: ${error instanceof Error ? error.message : String(error)}`];
   }
+  // GitHub switches off a workflow that holds a schedule after 60 days without repository activity,
+  // and its push and pull request runs stop with it.
+  if (record(workflow.on).schedule !== undefined && !path.endsWith('/weekly.yml')) {
+    failures.push(`${path}: only weekly.yml may hold a schedule.`);
+  }
+  // npm falls back to a stored token when trusted publishing is not set up, so a leftover one would
+  // hide that, and it is a long-lived publish credential the workflow no longer needs.
+  if (/\b(?:NODE_AUTH_TOKEN|NPM_TOKEN)\b/u.test(JSON.stringify(workflow))) {
+    failures.push(`${path} must not use a stored npm token.`);
+  }
   let publishesArtifact = false;
   for (const [jobName, value] of Object.entries(record(workflow.jobs))) {
     const job = record(value);
