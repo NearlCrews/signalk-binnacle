@@ -53,6 +53,21 @@ function publicMetadataPath(value, label) {
   return `public/${normalized}`;
 }
 
+// The Signal K App Store reads the icon from the served webapp, whose root is public/, and the
+// screenshots from the package root on a CDN, so only the screenshot paths name public/.
+/**
+ * @param {unknown} value
+ * @param {string} label
+ * @returns {string | undefined}
+ */
+function screenshotPath(value, label) {
+  if (typeof value !== 'string' || !value.startsWith('./public/')) {
+    metadataFailures.push(`${label} must be a package path under ./public/.`);
+    return undefined;
+  }
+  return publicMetadataPath(value.slice('./public/'.length), label);
+}
+
 const appIcon = publicMetadataPath(packageJson.signalk?.appIcon, 'signalk.appIcon');
 const screenshotValues = packageJson.signalk?.screenshots;
 if (!Array.isArray(screenshotValues) || screenshotValues.length === 0) {
@@ -60,7 +75,7 @@ if (!Array.isArray(screenshotValues) || screenshotValues.length === 0) {
 }
 const screenshots = Array.isArray(screenshotValues)
   ? screenshotValues
-      .map((value, index) => publicMetadataPath(value, `signalk.screenshots[${index}]`))
+      .map((value, index) => screenshotPath(value, `signalk.screenshots[${index}]`))
       .filter(Boolean)
   : [];
 

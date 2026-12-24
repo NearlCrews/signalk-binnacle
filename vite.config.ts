@@ -127,6 +127,9 @@ export default defineConfig({
         lines: 67,
       },
     },
+    // The Signal K plugin registry scores the package by running its tests in a container that has no
+    // browser and a one-minute limit, so there the two Node projects speak for it.
+    ...(process.env.SIGNALK_REGISTRY_TEST && { project: ['unit', 'unit-svelte'] }),
     projects: [
       {
         extends: true,
