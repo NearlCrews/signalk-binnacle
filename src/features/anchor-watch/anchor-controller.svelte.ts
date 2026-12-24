@@ -31,6 +31,9 @@ export interface AnchorControllerDeps {
   getBattery?: () => Promise<unknown>;
 }
 
+const BROWSER_ONLY_ERROR =
+  'Server write access is unavailable. Anchor watch is running in this browser only.';
+
 // The anchor watch orchestration: server-driven when the standard Anchor API or the anchoralarm plugin
 // answers, client-side otherwise. Owns the anchor error shown until the next action, the resolved
 // transport, the action chain, the anchor live-region string, the anchor effects (the
@@ -73,7 +76,7 @@ export function createAnchorController(deps: AnchorControllerDeps) {
     anchorAlarm.update(
       shouldSoundAnchorAlarm(
         anchor.dragging,
-        anchor.acknowledged,
+        anchor.quieted,
         anchor.blindAlarm,
         anchor.blindAcknowledged,
       ),
@@ -124,23 +127,26 @@ export function createAnchorController(deps: AnchorControllerDeps) {
     const radius = anchor.preferredRadiusMeters;
     if (deps.writeBlocked()) {
       anchor.dropLocal(position, radius);
-      anchorError =
-        'Server write access is unavailable. Anchor watch is running in this browser only.';
+      anchorError = BROWSER_ONLY_ERROR;
       deps.onAnchorLogMoment?.('dropped', radius);
       return;
     }
     // The server drop doubles as detection: when the standard API or the anchoralarm plugin answers,
     // the server owns the watch (and keeps alarming with the browser closed) and the stream reflects
     // it back. Any failure degrades to the client-side watch; the panel's mode line says which.
-    if (await anchorTransport.drop(radius)) {
+    const headingRad = vessel.headingStale ? undefined : vessel.headingRad;
+    if (await anchorTransport.drop(radius, { position, headingRad })) {
       deps.onAnchorLogMoment?.('dropped', radius);
       return;
     }
     // A server whose standard Anchor API was feature-detected and then refused the drop has a problem
     // the silent local fallback would hide; surface it, then still start the local watch so the boat
-    // is covered. The plugin-probe path cannot tell absent from refused, so it degrades quietly.
+    // is covered. On the plugin path a missing plugin degrades quietly, but a drop refused for lack
+    // of write access has just blocked writes, and the crew must know the server is not watching.
     if (anchorTransport.kind === 'standard') {
       anchorError = 'Could not drop the anchor on the server. Check the connection.';
+    } else if (deps.writeBlocked()) {
+      anchorError = BROWSER_ONLY_ERROR;
     }
     anchor.dropLocal(position, radius);
     deps.onAnchorLogMoment?.('dropped', radius);

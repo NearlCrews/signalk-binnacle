@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AnchorDegradedCause, AnchorWatch } from '$entities/anchor';
 import type { OwnVessel } from '$entities/vessel';
 import type { GatedAlarm } from '$shared/audio';
+import { stubFetch } from '$shared/testing';
 import { createAnchorController } from './anchor-controller.svelte';
 
 interface AnchorFake {
@@ -34,6 +35,59 @@ function controllerWith(overrides: Partial<AnchorFake>) {
     getBattery: undefined,
   });
 }
+
+describe('createAnchorController drop', () => {
+  const FIX = { latitude: 10, longitude: 20 };
+  function dropSetup() {
+    const dropLocal = vi.fn();
+    let blocked = false;
+    const controller = createAnchorController({
+      origin: 'http://sk',
+      getToken: () => 'tok',
+      anchor: {
+        mode: 'off',
+        preferredRadiusMeters: 40,
+        updateFix: vi.fn(),
+        dropLocal,
+      } as unknown as AnchorWatch,
+      vessel: {
+        position: FIX,
+        positionStale: false,
+        headingRad: undefined,
+        headingStale: false,
+      } as unknown as OwnVessel,
+      anchorAlarm: { update: vi.fn() } as unknown as GatedAlarm,
+      serverHasAnchorApi: () => false,
+      writeBlocked: () => blocked,
+      getBattery: undefined,
+    });
+    return { controller, dropLocal, block: () => (blocked = true) };
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('says so when the server refuses the drop and only this browser is watching', async () => {
+    const test = dropSetup();
+    stubFetch(() => {
+      // The app marks writes blocked from the refusal itself, before the drop returns.
+      test.block();
+      return { ok: false, status: 403 };
+    });
+    await test.controller.onDrop();
+    expect(test.dropLocal).toHaveBeenCalledWith(FIX, 40);
+    expect(test.controller.anchorError).toBe(
+      'Server write access is unavailable. Anchor watch is running in this browser only.',
+    );
+  });
+
+  it('falls back without an error when the server has no anchor alarm plugin', async () => {
+    const test = dropSetup();
+    stubFetch({ ok: false, status: 405 });
+    await test.controller.onDrop();
+    expect(test.dropLocal).toHaveBeenCalledWith(FIX, 40);
+    expect(test.controller.anchorError).toBeUndefined();
+  });
+});
 
 describe('createAnchorController', () => {
   it('announces a client fix loss as dead drag detection', () => {
