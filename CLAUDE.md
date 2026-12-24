@@ -123,10 +123,12 @@ not have to be corrected after the fact.
   http, https, mailto, and `#anchor` link targets, while relative image paths stay allowed.
 - Workflow gates are split by what they can prove. `scripts/check-workflows.mjs` (`npm run
   ci:workflows`) owns this repository's own CI invariants: the pinned npm bootstrap, its location
-  outside the checkout, setup-node's disabled package-manager cache, a Playwright browser install
-  before every browser suite covering each engine that `playwright.config.ts` projects and the Vitest
-  browser instances launch (derived from those configs, so a new WebKit or Firefox project fails
-  until every workflow running it installs the engine), and the dependency audit gates below.
+  outside the checkout, schedules only in `weekly.yml` (GitHub switches off a workflow that holds one
+  after 60 quiet days, its push and pull request runs included), no stored npm token, setup-node's
+  disabled package-manager cache, a Playwright browser install before every browser suite covering
+  each engine that `playwright.config.ts` projects and the Vitest browser instances launch (derived
+  from those configs, so a new WebKit or Firefox project fails until every workflow running it
+  installs the engine), and the dependency audit gates below.
   zizmor owns generic GitHub
   Actions security (token persistence, injection through untrusted expressions, unpinned action
   references) and runs as its own `workflow-security` job in `ci.yml` at a medium severity floor.

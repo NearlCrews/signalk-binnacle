@@ -25,8 +25,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          # The tag check below reads history; nothing pushes, and npm auth comes from NPM_TOKEN,
-          # so the git credential does not need to persist into .git/config.
+          # The tag check below reads history; nothing pushes, and npm auth comes from OIDC, so
+          # the git credential does not need to persist into .git/config.
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -73,7 +73,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # id-token: write lets npm attach a provenance attestation to the published package.
+    # id-token: write is what npm exchanges for publish rights and signs the provenance with.
     permissions:
       id-token: write
       contents: read
@@ -96,6 +96,7 @@ jobs:
       # --access public is required for the first publish of a new package when generating
       # provenance; for later versions it is the default for an unscoped public package.
       # The explicit relative prefix keeps npm from interpreting the tarball path as GitHub shorthand.
+      # Trusted publishing: npm trades this job's OIDC identity for a short-lived credential, so no
+      # token is stored. The package's trusted publisher on the npm website names this repository and this
+      # file, so renaming the file breaks publishing until that entry changes too.
       - run: npm publish ./artifacts/*.tgz --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

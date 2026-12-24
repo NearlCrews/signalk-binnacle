@@ -1,0 +1,25 @@
+name: Weekly Checks
+
+# Everything that runs on a schedule lives here, and nothing else does. GitHub switches off a
+# workflow that holds a schedule after 60 days without activity in the repository, and a workflow
+# that is switched off no longer runs on pushes or pull requests either. Kept apart, a quiet spell
+# stops only this weekly run. Turn it back on with `gh workflow enable weekly.yml`.
+
+on:
+  schedule:
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codeql:
+    uses: ./.github/workflows/codeql.yml # zizmor: ignore[self-repository]
+    permissions:
+      contents: read
+      security-events: write
