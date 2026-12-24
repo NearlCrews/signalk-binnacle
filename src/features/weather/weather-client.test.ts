@@ -55,8 +55,6 @@ describe('fetchForecast', () => {
     expect(grid?.windU[0][0]).toBeCloseTo(-10, 4);
     expect(grid?.windV[0][0]).toBeCloseTo(0, 4);
     expect(grid?.times[0]).toBe(1748908800000);
-    expect(grid?.atmosphericSource?.coordinates[0]).toEqual({ latitude: 0, longitude: 0 });
-    expect(grid?.atmosphericSource?.times).toEqual(grid?.times);
     // pressure_msl is hPa on the wire; the grid stores Pa.
     expect(grid?.pressureMsl?.[0]?.[0]).toBe(101300);
     expect(grid?.pressureMsl?.[1]?.[0]).toBe(101200);
@@ -214,7 +212,7 @@ function marineLoc(height: number[], dir: number[], period: number[], lat = 0, l
       swell_wave_peak_period: [10, 11],
       ocean_current_velocity: [0.4, 0.5],
       ocean_current_direction: [180, 190],
-      sea_surface_temperature: [290, 291],
+      sea_surface_temperature: [16.8, 17],
     },
   };
 }
@@ -240,12 +238,16 @@ describe('fetchMarine', () => {
     expect(marine?.swellWaveHeight[0][0]).toBe(1);
     expect(marine?.oceanCurrentSpeed[0][0]).toBe(0.4);
     expect(marine?.oceanCurrentDirection[0][0]).toBeCloseTo(Math.PI, 4);
-    expect(marine?.seaSurfaceTemperature[0][0]).toBe(290);
+    // The service answers in Celsius; the grid stores Kelvin.
+    expect(marine?.seaSurfaceTemperature[0][0]).toBeCloseTo(289.95, 6);
     expect(marine?.source.coordinates[3]).toEqual({ latitude: 1, longitude: 1 });
     expect(marine?.source.times[0]).toBe(1748908800000);
     const requestUrl = new URL(String(fetchFn.mock.calls[0][0]));
-    expect(requestUrl.searchParams.get('velocity_unit')).toBe('ms');
-    expect(requestUrl.searchParams.get('temperature_unit')).toBe('kelvin');
+    // wind_speed_unit also sets the ocean current's unit. The service ignores velocity_unit, and it
+    // refuses the whole request over a temperature unit other than celsius or fahrenheit.
+    expect(requestUrl.searchParams.get('wind_speed_unit')).toBe('ms');
+    expect(requestUrl.searchParams.has('velocity_unit')).toBe(false);
+    expect(requestUrl.searchParams.has('temperature_unit')).toBe(false);
   });
 
   it('returns undefined on failure', async () => {
@@ -289,19 +291,15 @@ describe('mergeMarine', () => {
       times: [1000, 4000],
       windU: [new Array(4).fill(0), new Array(4).fill(0)],
       windV: [new Array(4).fill(0), new Array(4).fill(0)],
-      atmosphericSource: {
+    };
+    const marine = {
+      source: {
         coordinates: [
           { latitude: 0, longitude: 0 },
           { latitude: 0, longitude: 1 },
           { latitude: 1, longitude: 0 },
           { latitude: 1, longitude: 1 },
         ],
-        times: [1000, 4000],
-      },
-    };
-    const marine = {
-      source: {
-        coordinates: grid.atmosphericSource.coordinates,
         times: [1000, 4000],
       },
       waveHeight: [new Array(4).fill(2), new Array(4).fill(2)],
@@ -321,10 +319,6 @@ describe('mergeMarine', () => {
       times: [1000],
       windU: [[0, 0, 0, 0]],
       windV: [[0, 0, 0, 0]],
-      atmosphericSource: {
-        coordinates: new Array(4).fill({ latitude: 0, longitude: 0 }),
-        times: [1000],
-      },
     };
     const marine = {
       source: {
@@ -345,14 +339,15 @@ describe('mergeMarine', () => {
       times: [1000],
       windU: [[0, 0, 0, 0]],
       windV: [[0, 0, 0, 0]],
-      atmosphericSource: {
-        coordinates: new Array(4).fill({ latitude: 0, longitude: 0 }),
-        times: [1000],
-      },
     };
     const marine = {
       source: {
-        coordinates: new Array(4).fill({ latitude: 0, longitude: 0.45 }),
+        coordinates: [
+          { latitude: 0, longitude: 0.45 },
+          { latitude: 0, longitude: 1.45 },
+          { latitude: 1, longitude: 0.45 },
+          { latitude: 1, longitude: 1.45 },
+        ],
         times: [1000],
       },
       waveHeight: [[2, 2, 2, 2]],
@@ -363,26 +358,87 @@ describe('mergeMarine', () => {
     expect(merged.marineAlignment?.maxDisplacementM).toBeLessThan(100_000);
   });
 
-  it('tightens the alignment tolerance for a fine grid while allowing nearby sea snapping', () => {
-    const coordinates = new Array(4).fill({ latitude: 0, longitude: 0 });
+  // A quarter-degree grid at the equator: cells are about 27.8 km apart, so half a cell is 13.9 km.
+  function coastalPair(eastwardDeg: number[]) {
+    const coordinates = [
+      { latitude: 0, longitude: 0 },
+      { latitude: 0, longitude: 0.25 },
+      { latitude: 0.25, longitude: 0 },
+      { latitude: 0.25, longitude: 0.25 },
+    ];
+    const field = () => [[2, 2, 2, 2]];
+    const marine: MarineFields = {
+      source: {
+        coordinates: coordinates.map((point, index) => ({
+          latitude: point.latitude,
+          longitude: point.longitude + eastwardDeg[index],
+        })),
+        times: [1000],
+      },
+      waveHeight: field(),
+      waveDirection: field(),
+      wavePeriod: field(),
+      windWaveHeight: field(),
+      windWaveDirection: field(),
+      windWavePeriod: field(),
+      windWavePeakPeriod: field(),
+      swellWaveHeight: field(),
+      swellWaveDirection: field(),
+      swellWavePeriod: field(),
+      swellWavePeakPeriod: field(),
+      oceanCurrentSpeed: field(),
+      oceanCurrentDirection: field(),
+      seaSurfaceTemperature: field(),
+    };
+    const grid = {
+      lats: [0, 0.25],
+      lons: [0, 0.25],
+      times: [1000],
+      windU: [[0, 0, 0, 0]],
+      windV: [[0, 0, 0, 0]],
+    };
+    return { grid, marine };
+  }
+
+  it('blanks only the cells whose marine point is too far away', () => {
+    // The third cell is inland: its nearest sea point is some 33 km off.
+    const { grid, marine } = coastalPair([0, 0.02, 0.3, 0]);
+    const merged = mergeMarine(grid, marine);
+    expect(merged.waveHeight).toEqual([[2, 2, Number.NaN, 2]]);
+    expect(merged.oceanCurrentSpeed).toEqual([[2, 2, Number.NaN, 2]]);
+    expect(merged.seaSurfaceTemperature).toEqual([[2, 2, Number.NaN, 2]]);
+    // The reported distance covers the cells in use, not the blanked one.
+    expect(merged.marineAlignment?.maxDisplacementM).toBeGreaterThan(2_000);
+    expect(merged.marineAlignment?.maxDisplacementM).toBeLessThan(2_500);
+  });
+
+  it('keeps a marine point that is nearer to its own cell than to the next', () => {
+    // Two models on different grids sit up to 8 km apart in open ocean.
+    const { grid, marine } = coastalPair([0.07, 0.12, 0.13, 0]);
+    expect(mergeMarine(grid, marine).waveHeight).toEqual([[2, 2, Number.NaN, 2]]);
+  });
+
+  it('accepts the spacing of the wave model on a finer grid', () => {
+    // The wave model answers on a 1/12 degree grid, so its point is up to 6.6 km from any request.
+    const at = (eastwardDeg: number): MarineFields =>
+      ({
+        source: {
+          coordinates: [0, 0.02, 0, 0.02].map((longitude, index) => ({
+            latitude: index < 2 ? 0 : 0.02,
+            longitude: longitude + eastwardDeg,
+          })),
+          times: [1000],
+        },
+        waveHeight: [[2, 2, 2, 2]],
+      }) as MarineFields;
     const grid = {
       lats: [0, 0.02],
       lons: [0, 0.02],
       times: [1000],
       windU: [[0, 0, 0, 0]],
       windV: [[0, 0, 0, 0]],
-      atmosphericSource: { coordinates, times: [1000] },
     };
-    const marine = {
-      source: {
-        coordinates: new Array(4).fill({ latitude: 0, longitude: 0.005 }),
-        times: [1000],
-      },
-      waveHeight: [[2, 2, 2, 2]],
-    } as MarineFields;
-    expect(mergeMarine(grid, marine).waveHeight).toEqual(marine.waveHeight);
-
-    marine.source.coordinates = new Array(4).fill({ latitude: 0, longitude: 0.015 });
-    expect(mergeMarine(grid, marine).waveHeight).toBeUndefined();
+    expect(mergeMarine(grid, at(0.058)).waveHeight).toEqual([[2, 2, 2, 2]]);
+    expect(mergeMarine(grid, at(0.075)).waveHeight).toBeUndefined();
   });
 });

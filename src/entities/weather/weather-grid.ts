@@ -37,7 +37,6 @@ export interface WeatherGrid {
   // Waves were requested but the marine endpoint failed, so the wave fields are missing from an
   // otherwise complete grid; the panel qualifies its stale note with this.
   partialWaves?: boolean;
-  atmosphericSource?: WeatherSourceMetadata;
   marineSource?: WeatherSourceMetadata;
   marineAlignment?: MarineAlignmentMetadata;
   // Supplementary fields, present only when fetched; absent (undefined) for a wind-only grid or

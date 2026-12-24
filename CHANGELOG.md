@@ -28,6 +28,12 @@ All notable changes to Binnacle are documented here. The format follows
 
 ### Fixed
 
+- Show waves, swell, ocean current, and sea temperature on the weather map again. Open-Meteo refused
+  every one of these requests over a temperature unit it does not offer, so the map said "waves
+  unavailable". The current's speed is also now asked for in a way the service honors; it would have
+  read 3.6 times too high.
+- Show waves along a coast. One inland cell used to hide them for the whole forecast area. Now only
+  the cells with no sea nearby are blank.
 - Drop, move, and raise the anchor through signalk-anchoralarm-plugin on a secured server. Binnacle
   used plugin routes that need an administrator, so with ordinary read and write access every drop
   fell back to a watch in this browser alone, without saying so. The Anchor panel now says when the

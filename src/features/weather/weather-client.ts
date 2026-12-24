@@ -6,6 +6,7 @@ import {
 } from '$entities/weather';
 import { wrapLongitude } from '$shared/geo';
 import {
+  celsiusToKelvin,
   DEG_TO_RAD,
   isFiniteNumber,
   isRecord,
@@ -22,9 +23,10 @@ const MAX_LOCS_PER_REQUEST = 200;
 const MAX_FORECAST_CELLS = 600;
 const MAX_FORECAST_DAYS = 7;
 export const MAX_FORECAST_HOURLY_STEPS = 24 * MAX_FORECAST_DAYS;
-const MIN_MARINE_ALIGNMENT_TOLERANCE_M = 1_000;
+// The wave model's grid is 1/12 degree, so its nearest point is up to 6.6 km from any request.
+const MIN_MARINE_ALIGNMENT_TOLERANCE_M = 7_000;
 const MAX_MARINE_ALIGNMENT_TOLERANCE_M = 20_000;
-const MARINE_ALIGNMENT_CELL_FRACTION = 0.25;
+const MARINE_ALIGNMENT_CELL_FRACTION = 0.5;
 // Longer than the shared default: a 200-location batch is a real server-side workload, but a
 // half-open boat link must still not hang the loader for the browser's minutes-long default.
 const FETCH_TIMEOUT_MS = 15_000;
@@ -301,7 +303,6 @@ function parse(locs: OmLoc[], lats: number[], lons: number[]): WeatherGrid | und
     cloudCover,
     visibility,
     weatherCode,
-    atmosphericSource: sourceMetadata(locs, times),
   };
 }
 
@@ -335,7 +336,9 @@ export async function fetchMarine(
     MARINE_URL,
     'wave_height,wave_direction,wave_period,wind_wave_height,wind_wave_direction,wind_wave_period,wind_wave_peak_period,swell_wave_height,swell_wave_direction,swell_wave_period,swell_wave_peak_period,ocean_current_velocity,ocean_current_direction,sea_surface_temperature',
     // Marine data exists only at sea cells; the forecast above keeps the default land selection.
-    { cell_selection: 'sea', velocity_unit: 'ms', temperature_unit: 'kelvin' },
+    // wind_speed_unit sets the ocean current's unit too. There is no Kelvin option: an unknown
+    // temperature unit fails the whole request, waves included, so parseMarine converts instead.
+    { cell_selection: 'sea', wind_speed_unit: 'ms' },
     bbox,
     opts,
     fetchFn,
@@ -376,7 +379,6 @@ function parseMarine(locs: MarineLoc[], cells: number): MarineFields | undefined
       [swellWavePeriod, h?.swell_wave_period ?? []],
       [swellWavePeakPeriod, h?.swell_wave_peak_period ?? []],
       [oceanCurrentSpeed, h?.ocean_current_velocity ?? []],
-      [seaSurfaceTemperature, h?.sea_surface_temperature ?? []],
     ];
     const directionFields: Array<[number[][], Array<number | null>]> = [
       [waveDirection, h?.wave_direction ?? []],
@@ -386,6 +388,8 @@ function parseMarine(locs: MarineLoc[], cells: number): MarineFields | undefined
     ];
     for (let t = 0; t < steps; t += 1) {
       for (const [target, values] of scalarFields) target[t][c] = finite(values[t]) ?? Number.NaN;
+      const celsius = finite(h?.sea_surface_temperature?.[t]);
+      seaSurfaceTemperature[t][c] = celsius === undefined ? Number.NaN : celsiusToKelvin(celsius);
       for (const [target, values] of directionFields) {
         const d = finite(values[t]);
         target[t][c] = d === undefined ? Number.NaN : d * DEG_TO_RAD;
@@ -422,36 +426,35 @@ export function mergeMarine(grid: WeatherGrid, marine: MarineFields): WeatherGri
   // cell-count guard in parseMarine.
   if (marine.waveHeight.length !== grid.windU.length) return grid;
   const maxTimeMismatchMs = maxTimeMismatch(grid.times, marine.source.times);
-  const maxDisplacementM = maxSourceDisplacement(grid.atmosphericSource, marine.source);
-  const displacementToleranceM = marineAlignmentToleranceM(grid);
+  const displacements = marineDisplacements(grid, marine.source);
+  const toleranceM = marineAlignmentToleranceM(grid);
+  const usable = displacements.map((displacement) => displacement <= toleranceM);
+  const anyUsable = maxTimeMismatchMs === 0 && usable.some(Boolean);
+  const maxDisplacementM = displacements.reduce(
+    (max, displacement, cell) => (anyUsable && !usable[cell] ? max : Math.max(max, displacement)),
+    displacements.length > 0 ? 0 : Number.POSITIVE_INFINITY,
+  );
   const qualified = {
     ...grid,
     marineSource: marine.source,
     marineAlignment: { maxDisplacementM, maxTimeMismatchMs },
   };
-  if (maxTimeMismatchMs !== 0 || maxDisplacementM > displacementToleranceM) return qualified;
-  return {
-    ...qualified,
-    waveHeight: marine.waveHeight,
-    waveDirection: marine.waveDirection,
-    wavePeriod: marine.wavePeriod,
-    windWaveHeight: marine.windWaveHeight,
-    windWaveDirection: marine.windWaveDirection,
-    windWavePeriod: marine.windWavePeriod,
-    windWavePeakPeriod: marine.windWavePeakPeriod,
-    swellWaveHeight: marine.swellWaveHeight,
-    swellWaveDirection: marine.swellWaveDirection,
-    swellWavePeriod: marine.swellWavePeriod,
-    swellWavePeakPeriod: marine.swellWavePeakPeriod,
-    oceanCurrentSpeed: marine.oceanCurrentSpeed,
-    oceanCurrentDirection: marine.oceanCurrentDirection,
-    seaSurfaceTemperature: marine.seaSurfaceTemperature,
-  };
+  if (!anyUsable) return qualified;
+  // A coastal grid always holds inland cells, so a cell is judged on its own: one whose nearest sea
+  // point is too far away goes blank and the rest of the coast keeps its waves.
+  const { source: _source, ...fields } = marine;
+  const masked = Object.fromEntries(
+    Object.entries(fields).map(([name, field]) => [
+      name,
+      field.map((step) => step.map((value, cell) => (usable[cell] ? value : Number.NaN))),
+    ]),
+  );
+  return { ...qualified, ...masked };
 }
 
-// Marine cells are snapped to sea while atmospheric cells may be snapped to land. Permit a small
-// fraction of the requested grid spacing so ordinary coastal snapping still works, but cap the
-// tolerance well below the old 100 km ceiling so distant offshore values are never painted locally.
+// How far a marine point may sit from the grid point it is painted at. Half the grid spacing keeps a
+// value with its own cell rather than the next one, the floor accepts the wave model's own spacing on
+// a finer grid, and the cap keeps a coarse grid from painting distant offshore values locally.
 function marineAlignmentToleranceM(grid: WeatherGrid): number {
   const centerLat = (grid.lats[0] + grid.lats[grid.lats.length - 1]) / 2;
   const centerLon = (grid.lons[0] + grid.lons[grid.lons.length - 1]) / 2;
@@ -485,17 +488,14 @@ function maxTimeMismatch(a: number[], b: number[]): number {
   return a.reduce((max, time, index) => Math.max(max, Math.abs(time - b[index])), 0);
 }
 
-function maxSourceDisplacement(
-  atmospheric: WeatherSourceMetadata | undefined,
-  marine: WeatherSourceMetadata,
-): number {
-  if (!atmospheric || atmospheric.coordinates.length !== marine.coordinates.length) {
-    return Number.POSITIVE_INFINITY;
-  }
-  return atmospheric.coordinates.reduce(
-    (max, point, index) => Math.max(max, distanceMeters(point, marine.coordinates[index])),
-    0,
+// Both requests pass the same points in row order, so each marine point is measured from the grid
+// point it answers. An empty list means the response does not describe this grid.
+function marineDisplacements(grid: WeatherGrid, marine: WeatherSourceMetadata): number[] {
+  const points = grid.lats.flatMap((latitude) =>
+    grid.lons.map((longitude) => ({ latitude, longitude })),
   );
+  if (points.length !== marine.coordinates.length) return [];
+  return points.map((point, cell) => distanceMeters(point, marine.coordinates[cell]));
 }
 
 // The shared haversine, given a seam-normalized east longitude so a provider point across the

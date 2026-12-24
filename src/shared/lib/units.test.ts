@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PLACEHOLDER } from './coords';
 import {
+  celsiusToKelvin,
   clockTimeParts,
   degreesToRadians,
   feetToMeters,
@@ -245,6 +246,11 @@ describe('conversion primitives', () => {
     expect(feetToMeters(100)).toBeCloseTo(30.48, 6);
     // Round-trip: 10 m -> feet -> m should return 10.
     expect(feetToMeters(10 / 0.3048)).toBeCloseTo(10, 6);
+  });
+
+  it('celsiusToKelvin adds 273.15', () => {
+    expect(celsiusToKelvin(0)).toBeCloseTo(273.15, 6);
+    expect(celsiusToKelvin(-40)).toBeCloseTo(233.15, 6);
   });
 
   it('kelvinToCelsius subtracts 273.15 and returns undefined for null or undefined', () => {

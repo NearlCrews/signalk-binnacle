@@ -62,6 +62,11 @@ export function headingDegrees(
   return radiansToBearing(headingRad) ?? radiansToBearing(cogRad) ?? 0;
 }
 
+// For a provider that answers in Celsius: everything past ingestion is Kelvin.
+export function celsiusToKelvin(celsius: number): number {
+  return celsius + KELVIN_OFFSET;
+}
+
 // Signal K temperatures are Kelvin; the display edge shows Celsius.
 export function kelvinToCelsius(value: number | null | undefined): number | undefined {
   return value == null ? undefined : value - KELVIN_OFFSET;
