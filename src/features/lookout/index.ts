@@ -20,6 +20,7 @@ export {
   canAcknowledgeNotification,
   canSilenceNotification,
   isCautionNotification,
+  isQuietedNotification,
   isRaisedNotification,
   notificationGrade,
   notificationLabel,

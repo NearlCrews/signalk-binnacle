@@ -303,9 +303,12 @@ export function createNotificationsController(deps: NotificationsControllerDeps)
   // Only the grades the alarm strip renders reach the assertive region: a "warn" that produces no
   // sound and no strip must not interrupt a screen reader mid-sentence. The gate is deliberately the
   // strip's grade test rather than isAudibleAlarmNotification, which is also false for a silenced
-  // alarm and for an explicit method list without 'sound', both of which the strip still shows.
+  // alarm and for an explicit method list without 'sound', both of which the strip still shows. An
+  // acknowledged alarm keeps its strip but has been heard, so it is not spoken again.
   const genericNotificationAlert = $derived.by(() => {
-    const notification = worstRaisedNotification(genericNotifications);
+    const notification = worstRaisedNotification(
+      genericNotifications.filter((n) => !n.acknowledged),
+    );
     if (!notification) return '';
     const grade = notificationGrade(notification);
     return `${grade}: ${notificationLabel(notification)}. Open Alarms for details.`;

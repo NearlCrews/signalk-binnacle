@@ -10,9 +10,11 @@ import {
   type StorageLike,
 } from '$shared/settings';
 import {
+  isAcknowledgedNotification,
   isConnectionDown,
   isSoundingNotification,
   notificationState,
+  notificationWantsSound,
   predatesReconnect,
   type SignalKStore,
   SK_PATHS,
@@ -331,14 +333,24 @@ export class AnchorWatch {
     return this.#local?.dragging ?? false;
   }
 
-  // True while the navigator has silenced the current server drag grade. Client mode never reports
-  // it: there, acknowledge clears the latch outright and the strip goes with it.
+  // True while the navigator has silenced the current server drag grade, here or by acknowledging
+  // it through the server at another station. Client mode never reports it: there, acknowledge
+  // clears the latch outright and the strip goes with it.
   get acknowledged(): boolean {
+    if (this.mode !== 'server' || !this.#serverDragging) return false;
+    return (
+      isAcknowledgedNotification(this.#raw(SK_PATHS.anchorNotification)) ||
+      (this.#ackState !== undefined && this.#ackState === this.#notificationState)
+    );
+  }
+
+  // True while a drag should make no sound here: acknowledged, or silenced at another station.
+  get quieted(): boolean {
+    if (this.acknowledged) return true;
     return (
       this.mode === 'server' &&
       this.#serverDragging &&
-      this.#ackState !== undefined &&
-      this.#ackState === this.#notificationState
+      !notificationWantsSound(this.#raw(SK_PATHS.anchorNotification))
     );
   }
 

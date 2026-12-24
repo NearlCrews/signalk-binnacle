@@ -388,6 +388,21 @@ describe('createNotificationsController', () => {
     expect(test.controller.notificationAlert).toBe('');
   });
 
+  it('lists an acknowledged alarm without announcing it', () => {
+    const test = mount({
+      notifications: [
+        {
+          path: 'notifications.electrical.fire',
+          state: 'emergency',
+          message: 'Engine room fire',
+          acknowledged: true,
+        },
+      ],
+    });
+    expect(test.controller.genericAlarms).toHaveLength(1);
+    expect(test.controller.notificationAlert).toBe('');
+  });
+
   it('announces a raised alarm in helm voice, worst grade first', () => {
     const test = mount({
       notifications: [

@@ -9,6 +9,7 @@ import { AnchorStrip } from '$features/anchor-watch';
 import {
   AlarmStrip,
   DangerStrip,
+  isQuietedNotification,
   isRaisedNotification,
   type ShallowAlarmView,
   ShallowStrip,
@@ -91,8 +92,7 @@ const contacts = $derived(collision.alarmAssessment.contacts);
 const collisionDanger = $derived(contacts[0]?.severity === 'danger');
 const raisedGeneric = $derived(genericAlarms.filter(isRaisedNotification));
 const genericQuieted = $derived(
-  !genericSounding &&
-    (genericLocallyMuted || raisedGeneric.every((notification) => notification.silenced === true)),
+  !genericSounding && (genericLocallyMuted || raisedGeneric.every(isQuietedNotification)),
 );
 
 // The default priority order: MOB, collision danger, anchor drag or lost protection, shallow water,

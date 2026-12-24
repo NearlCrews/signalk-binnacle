@@ -3,7 +3,9 @@ import type { ActiveNotification } from '$entities/notifications';
 import {
   canAcknowledgeNotification,
   canSilenceNotification,
+  isQuietedNotification,
   isRaisedNotification,
+  isSilenceableNotification,
   notificationGrade,
   notificationLabel,
   worstRaisedNotification,
@@ -55,7 +57,7 @@ const silenceOffered = $derived(onSilence !== undefined && canSilence && !writeB
 // authoritative noise flag and it comes first, because a local mute covers only the alarms audible
 // when it was tapped: a later alarm leaves locallyMuted true while the boat can plainly hear a
 // tone, and a dimmed strip would report that as handled.
-const quieted = $derived(!sounding && (locallyMuted || raised.every((n) => n.silenced === true)));
+const quieted = $derived(!sounding && (locallyMuted || raised.every(isQuietedNotification)));
 
 function silence(): void {
   if (worst) onSilence?.(worst);
@@ -76,13 +78,15 @@ function acknowledge(): void {
         <span class="note">+{others} more</span>
       {/if}
       <!-- A slot for each action this alarm offers, which keeps its place once used: a done action
-           leaves its word (Silenced, Muted here), and the sound slot holds its place when the sound
+           leaves its word (Silenced, Muted here, Acknowledged), and the sound slot holds its place when the sound
            stops elsewhere, so Acknowledge and Open Alarms never slide under the thumb. -->
       <div class="action-group actions--safety">
         {#if silenceOffered}
           <button type="button" class="btn btn-pill btn-strip" onclick={silence}>Silence</button>
-        {:else if quieted && !locallyMuted}
+        {:else if quieted && !locallyMuted && worst.silenced}
           <span class="note ack-tag">Silenced</span>
+        {:else if worst.acknowledged && isSilenceableNotification(worst)}
+          <span class="slot-empty" aria-hidden="true"></span>
         {/if}
         <!-- Local relief stays available while a server action is pending or unsupported. -->
         {#if sounding}
@@ -103,6 +107,8 @@ function acknowledge(): void {
           <button type="button" class="btn btn-pill btn-strip" onclick={acknowledge}>
             Acknowledge
           </button>
+        {:else if worst.acknowledged}
+          <span class="note ack-tag">Acknowledged</span>
         {/if}
         <button type="button" class="btn btn-pill btn-strip" onclick={onOpenAlarms}>
           Open Alarms

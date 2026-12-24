@@ -191,6 +191,69 @@ describe('MobStore', () => {
     expect(mob.acknowledged).toBe(false);
   });
 
+  it.each([
+    ['silenced', { method: ['visual'], status: { silenced: true } }, false],
+    ['acknowledged', { method: [], status: { acknowledged: true } }, true],
+  ])('goes quiet but stays up when another station has %s it', (_name, extra, acknowledged) => {
+    const { store, mob } = setup();
+    const emergency = { state: 'emergency', message: 'MOB', method: ['visual', 'sound'] };
+    store.applyFrame(frame({ 'notifications.mob': emergency }));
+    expect(mob.quieted).toBe(false);
+    store.applyFrame(frame({ 'notifications.mob': { ...emergency, ...extra } }));
+    expect(mob.active).toBe(true);
+    expect(mob.quieted).toBe(true);
+    expect(mob.acknowledged).toBe(acknowledged);
+    store.applyFrame(frame({ 'notifications.mob': emergency }));
+    expect(mob.quieted).toBe(false);
+  });
+
+  it('keeps sounding for an alarm that names no usable delivery method', () => {
+    const { store, mob } = setup();
+    for (const method of [undefined, 'sound', ['audio']]) {
+      store.applyFrame(frame({ 'notifications.mob': { state: 'emergency', method } }));
+      expect(mob.quieted).toBe(false);
+    }
+  });
+
+  it('goes quiet for its own mark only when that mark is acknowledged elsewhere', () => {
+    const { store, mob } = setup();
+    store.applyFrame(frame({ 'navigation.position': BOAT }));
+    const mark = mob.trigger();
+    const quiet = { state: 'emergency', method: [], status: { acknowledged: true } };
+    store.applyFrame(frame({ 'notifications.mob.other': { ...quiet, id: 'other' } }));
+    expect(mob.quieted).toBe(false);
+    store.applyFrame(
+      frame({
+        'notifications.mob': {
+          ...quiet,
+          position: mark.position,
+          createdAt: new Date(mark.epochMs).toISOString(),
+        },
+      }),
+    );
+    expect(mob.quieted).toBe(true);
+    expect(mob.acknowledged).toBe(true);
+  });
+
+  it('leaves the id of its own mark out of the alarms other stations raised', () => {
+    const { store, mob } = setup();
+    store.applyFrame(frame({ 'navigation.position': BOAT }));
+    const mark = mob.trigger();
+    store.applyFrame(
+      frame({
+        'notifications.mob': {
+          id: 'own',
+          state: 'emergency',
+          position: mark.position,
+          createdAt: new Date(mark.epochMs).toISOString(),
+        },
+        'notifications.mob.other': { id: 'other', state: 'emergency' },
+      }),
+    );
+    expect(mob.hasLocalMark).toBe(true);
+    expect(mob.remoteNotificationIds).toEqual(['other']);
+  });
+
   it('re-arms when a remote alert arrives after the local MOB was acknowledged', () => {
     const { store, mob } = setup();
     store.applyFrame(frame({ 'navigation.position': BOAT }));
