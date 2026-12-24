@@ -5,6 +5,7 @@ import { formatTideEventTime, type TidesStore } from '$entities/tides';
 import type { UnitsStore } from '$entities/units';
 import type { DepthReading, OwnVessel } from '$entities/vessel';
 import type { AlarmAudioState } from '$shared/audio';
+import { resolveUnits } from '$shared/lib';
 import type { AuthController } from '$shared/signalk';
 import AnchorPanel from './AnchorPanel.svelte';
 
@@ -54,7 +55,7 @@ function renderPanel(
         lengthMeters: undefined,
         ...extras.vessel,
       } as unknown as OwnVessel,
-      units: { mode } as UnitsStore,
+      units: { mode, profile: resolveUnits(mode) } as UnitsStore,
       audioState: extras.audioState ?? 'ready',
       onDrop: vi.fn(),
       onRaise: vi.fn(),

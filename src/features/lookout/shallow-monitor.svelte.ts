@@ -1,7 +1,7 @@
 import type { UnitsStore } from '$entities/units';
 import type { DepthReading } from '$entities/vessel';
 import { type AlarmControl, GatedAlarm } from '$shared/audio';
-import { createBusyGate, formatLengthOr, lengthUnit } from '$shared/lib';
+import { createBusyGate, depthMode, formatLengthOr, lengthUnit } from '$shared/lib';
 import type { PersistedValue, Thresholds } from '$shared/settings';
 import {
   createPathMetaCache,
@@ -217,14 +217,15 @@ export function createShallowController(deps: ShallowControllerDeps) {
       return 'Depth reading unavailable. Shallow-water monitoring is paused.';
     // An acknowledged shoaling is in hand: the live region speaks again only when it re-sounds.
     if (!alarming || acknowledged) return '';
-    const unit = lengthUnit(deps.units.mode);
-    const shown = formatLengthOr(depth.meters, deps.units.mode);
+    const mode = depthMode(deps.units.profile);
+    const unit = lengthUnit(mode);
+    const shown = formatLengthOr(depth.meters, mode);
     // A server zone (an open-topped band, most often) can fire while the depth is not under the
     // displayed limit; naming that limit would then be false on its face.
     if (!isShallowAlarmActive(depth.meters, depth.stale, localLimit)) {
       return `Shallow water: depth ${shown} ${unit}, inside the server's depth alarm zone.`;
     }
-    return `Shallow water: depth ${shown} ${unit}, under the ${formatLengthOr(effectiveLimitMeters, deps.units.mode)} ${unit} alarm threshold.`;
+    return `Shallow water: depth ${shown} ${unit}, under the ${formatLengthOr(effectiveLimitMeters, mode)} ${unit} alarm threshold.`;
   });
 
   // The stand-down cue. Not seeded: a session that opens with no sounder never had a watch to

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { NotificationsStore } from '$entities/notifications';
 import type { UnitsStore } from '$entities/units';
 import { ALARM_AUDIO_BLOCKED_NOTE } from '$shared/audio';
-import { formatClockTime } from '$shared/lib';
+import { formatClockTime, METRIC_UNITS } from '$shared/lib';
 import { DEFAULT_THRESHOLDS, type PersistedValue, type Thresholds } from '$shared/settings';
 import type { AuthController } from '$shared/signalk';
 import AlarmsPanel from './AlarmsPanel.svelte';
@@ -49,7 +49,7 @@ function renderPanel(
           value: DEFAULT_THRESHOLDS,
           set: () => {},
         } as unknown as PersistedValue<Thresholds>,
-        units: { mode: 'metric' } as UnitsStore,
+        units: { mode: 'metric', profile: METRIC_UNITS } as UnitsStore,
         shallow,
         collisionMuted: mute.collisionMuted ?? false,
         collisionMuteRemainingMin: mute.collisionMuteRemainingMin,

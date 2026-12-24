@@ -1,7 +1,7 @@
 <script lang="ts">
 import type { UnitsStore } from '$entities/units';
 import { DEPTH_SOURCE_TITLES } from '$entities/vessel';
-import { formatLengthOr, lengthUnit } from '$shared/lib';
+import { depthMode, formatLengthOr, lengthUnit } from '$shared/lib';
 import type { ShallowAlarmView } from './shallow-monitor.svelte';
 
 interface Props {
@@ -12,7 +12,8 @@ interface Props {
 }
 
 const { shallow, units, onAcknowledged }: Props = $props();
-const unit = $derived(lengthUnit(units.mode));
+const shown = $derived(depthMode(units.profile));
+const unit = $derived(lengthUnit(shown));
 let strip = $state<HTMLElement | undefined>();
 
 // Acknowledge removes its own button, so keep keyboard focus on the strip rather than letting it
@@ -52,7 +53,7 @@ function acknowledge(): void {
       <div class="data-cell">
         <span class="data-cell-label">Depth</span>
         <span class="data-cell-value"
-          ><b class="num">{formatLengthOr(shallow.depthMeters, units.mode)}</b>
+          ><b class="num">{formatLengthOr(shallow.depthMeters, shown)}</b>
           <span>{unit}</span></span
         >
       </div>
@@ -65,7 +66,7 @@ function acknowledge(): void {
         <div class="data-cell">
           <span class="data-cell-label">Limit</span>
           <span class="data-cell-value"
-            ><b class="num">{formatLengthOr(shallow.effectiveLimitMeters, units.mode)}</b>
+            ><b class="num">{formatLengthOr(shallow.effectiveLimitMeters, shown)}</b>
             <span>{unit}</span></span
           >
         </div>
@@ -78,7 +79,7 @@ function acknowledge(): void {
       shallow.rearmBelowMeters !== undefined &&
       shallow.rearmBelowMeters > 0}
       <p class="note rearm">
-        Sounds again below {formatLengthOr(shallow.rearmBelowMeters, units.mode)} {unit}.
+        Sounds again below {formatLengthOr(shallow.rearmBelowMeters, shown)} {unit}.
       </p>
     {/if}
   </aside>

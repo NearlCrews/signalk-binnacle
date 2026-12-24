@@ -16,6 +16,7 @@ import { type AlarmAudioState, alarmAudioNote } from '$shared/audio';
 import { isLatLon, type LatLon } from '$shared/geo';
 import {
   Clock,
+  depthMode,
   feetToMeters,
   formatLengthOr,
   formatMetersOrNm,
@@ -23,6 +24,7 @@ import {
   MINUTE_MS,
   metersToFeet,
   PLACEHOLDER,
+  type UnitsMode,
 } from '$shared/lib';
 import { haversineMeters } from '$shared/nav';
 import type { AuthController } from '$shared/signalk';
@@ -85,6 +87,8 @@ const distance = $derived(anchor.fixLost ? undefined : anchor.distanceMeters);
 const serverWritesBlocked = $derived(auth.writeBlocked && anchor.mode === 'server');
 const mode = $derived(units.mode);
 const unit = $derived(lengthUnit(mode));
+const depthIn = $derived(depthMode(units.profile));
+const depthUnit = $derived(lengthUnit(depthIn));
 // The spelled-out unit for accessible names, where the compact symbol reads poorly.
 const unitWord = $derived(mode === 'imperial' ? 'feet' : 'meters');
 // The radius field deals in the display unit; the entity stays meters, so imperial entries
@@ -99,7 +103,7 @@ const radiusText = $derived(watching ? formatLengthOr(anchor.radiusMeters, mode,
 // keel-corrected path. A stale reading holds out the number rather than passing off an old
 // sounding as the depth the boat is lying in.
 const depth = $derived(vessel.anchorDepth);
-const depthText = $derived(formatLengthOr(depth.stale ? undefined : depth.meters, mode, 1));
+const depthText = $derived(formatLengthOr(depth.stale ? undefined : depth.meters, depthIn, 1));
 const captureTitle = $derived(
   `Set the radius to the current distance plus a ${formatLengthOr(CAPTURE_MARGIN_M, mode, 0)} ${unit} margin`,
 );
@@ -219,12 +223,12 @@ const rodeSuggestion = $derived(
   suggestWatchRadius({ rodeMeters, depthMeters: rodeDepthMeters, boatLengthMeters }),
 );
 const rodeDisplay = $derived(rodeMeters === undefined ? 0 : toDisplayUnits(rodeMeters));
-const toFineDisplayUnits = (meters: number | undefined) =>
+const toFineDisplayUnits = (meters: number | undefined, shown: UnitsMode = mode) =>
   meters === undefined
     ? 0
-    : Math.round((mode === 'imperial' ? (metersToFeet(meters) ?? 0) : meters) * 10) / 10;
-const enteredMeters = (entered: number) =>
-  entered > 0 ? (mode === 'imperial' ? feetToMeters(entered) : entered) : undefined;
+    : Math.round((shown === 'imperial' ? (metersToFeet(meters) ?? 0) : meters) * 10) / 10;
+const enteredMeters = (entered: number, shown: UnitsMode = mode) =>
+  entered > 0 ? (shown === 'imperial' ? feetToMeters(entered) : entered) : undefined;
 const suggestionParts = $derived.by(() => {
   if (rodeSuggestion.state !== 'ok') return undefined;
   return {
@@ -376,20 +380,20 @@ const tideFailure = $derived(tides?.failure('tide'));
     {/if}
     {#if liveDepthMeters !== undefined && depth.source !== undefined}
       <p class="muted-note muted-note--xs">
-        Depth <span class="num">{formatLengthOr(liveDepthMeters, mode, 1)}</span>
-        {unit}
+        Depth <span class="num">{formatLengthOr(liveDepthMeters, depthIn, 1)}</span>
+        {depthUnit}
         from the {DEPTH_SOURCE_LABELS[depth.source]} sounding. Depth changes with the tide.
       </p>
     {:else}
       <UnitField
         label="Depth at the anchor"
-        {unit}
+        unit={depthUnit}
         min={0}
         step={0.1}
-        ariaLabel={`Depth at the anchor in ${unitWord}`}
-        value={toFineDisplayUnits(manualDepthMeters)}
+        ariaLabel={`Depth at the anchor in ${depthIn === 'imperial' ? 'feet' : 'meters'}`}
+        value={toFineDisplayUnits(manualDepthMeters, depthIn)}
         onCommit={(entered) => {
-          manualDepthMeters = enteredMeters(entered);
+          manualDepthMeters = enteredMeters(entered, depthIn);
         }}
       />
       <p class="muted-note muted-note--xs">

@@ -214,7 +214,9 @@ describe('createShallowController', () => {
 
     const calls = metaCalls(test.fetchMock, KEEL_PATH);
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toBe('http://sk/signalk/v1/api/vessels/self/environment/depth/belowKeel/meta');
+    expect(calls[0]).toBe(
+      'http://sk/signalk/v1/api/vessels/self/environment/depth/belowKeel/meta?displayUnitsOverride=true',
+    );
     expectBearerAuth(test.fetchMock.mock.calls[0][1] as RequestInit, 'tok-1');
 
     // A new depth sample on the same path must not refetch near-static meta.

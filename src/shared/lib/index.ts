@@ -56,6 +56,7 @@ export {
   DAY_MS,
   DEG_TO_RAD,
   degreesToRadians,
+  depthMode,
   feetToMeters,
   formatBearingOr,
   formatClockTime,

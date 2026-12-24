@@ -1,5 +1,6 @@
 import { untrack } from 'svelte';
 import type { InstrumentTrendDescriptor } from '$entities/instrument-trend';
+import { profileWithPathUnit } from '$entities/units';
 import { hasControlCharacters } from '$shared/lib';
 import type { PersistedValue } from '$shared/settings';
 import {
@@ -37,6 +38,7 @@ import {
   TILE_CATALOG,
   type TileDef,
   type TileReading,
+  type TileUnits,
   tankDefsFor,
   tileById,
   trendDescriptorFor,
@@ -75,6 +77,7 @@ export interface InstrumentsController {
   refreshLiveCatalog(): void;
   // The name to show for a tile: the server's meta displayName when it is usable, else the catalog label.
   resolvedLabel(def: TileDef): string;
+  unitsFor(def: TileDef, units: TileUnits): TileUnits;
   zoneState(def: TileDef, value: number | undefined): ZoneState;
   zoneAssessment?(def: TileDef, reading: TileReading): string;
   resubscribe(): void;
@@ -376,6 +379,14 @@ export function createInstrumentsController(deps: InstrumentsDeps): InstrumentsC
     return name;
   }
 
+  // The units one tile reads in: the crew's own, unless the boat gives that path a unit of its own.
+  function unitsFor(def: TileDef, units: TileUnits): TileUnits {
+    void metaCache.version;
+    const meta = metaCache.get(def.zonesPath);
+    const profile = profileWithPathUnit(units.profile, meta?.units, meta?.displayUnit);
+    return profile === units.profile ? units : { mode: units.mode, profile };
+  }
+
   function availableTrendDef(id: string): TileDef | undefined {
     return (
       TILE_CATALOG.find((entry) => entry.id === id) ??
@@ -529,6 +540,7 @@ export function createInstrumentsController(deps: InstrumentsDeps): InstrumentsC
     refreshCatalog,
     refreshLiveCatalog,
     resolvedLabel,
+    unitsFor,
     zoneState,
     zoneAssessment,
     resubscribe,

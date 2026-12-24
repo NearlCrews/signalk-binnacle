@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { IMPERIAL_UNITS, METRIC_UNITS } from '$shared/lib';
 import { PersistedValue } from '$shared/settings';
 import { createFakeStorage } from '$shared/testing';
-import { modeFromPreset, profileFromPreset, UnitsStore } from './units.svelte';
+import { modeFromPreset, profileFromPreset, profileWithPathUnit, UnitsStore } from './units.svelte';
 
 const imperialPreset = { categories: { length: { targetUnit: 'foot' } } };
 const metricPreset = { categories: { length: { targetUnit: 'm' } } };
@@ -65,6 +65,22 @@ describe('profileFromPreset', () => {
     expect(profile?.temperature).toBe('C');
   });
 
+  it('keeps depth and length apart, each standing in for the other when it is not declared', () => {
+    const units = (length?: string, depth?: string) => {
+      const profile = profileFromPreset({
+        categories: {
+          ...(length && { length: { targetUnit: length } }),
+          ...(depth && { depth: { targetUnit: depth } }),
+        },
+      });
+      return [profile?.length, profile?.depth];
+    };
+    expect(units('m', 'foot')).toEqual(['m', 'ft']);
+    expect(units('foot', 'm')).toEqual(['ft', 'm']);
+    expect(units('foot')).toEqual(['ft', 'ft']);
+    expect(units(undefined, 'foot')).toEqual(['ft', 'ft']);
+  });
+
   it('fills every undeclared category from the coarse family', () => {
     expect(profileFromPreset({ categories: { length: { targetUnit: 'm' } } })).toEqual(
       METRIC_UNITS,
@@ -73,6 +89,29 @@ describe('profileFromPreset', () => {
       IMPERIAL_UNITS,
     );
     expect(profileFromPreset({ categories: {} })).toBeUndefined();
+  });
+});
+
+describe('profileWithPathUnit', () => {
+  it.each([
+    ['m/s', 'km/h', { speed: 'km/h' }],
+    ['K', 'F', { temperature: 'F' }],
+    ['Pa', 'inHg', { pressure: 'inHg' }],
+    ['m', 'foot', { length: 'ft', depth: 'ft' }],
+  ])('applies the unit chosen for one path in %s', (si, target, changed) => {
+    expect(profileWithPathUnit(METRIC_UNITS, si, target)).toEqual({ ...METRIC_UNITS, ...changed });
+  });
+
+  it('leaves the profile alone for a unit it cannot show', () => {
+    for (const [si, target] of [
+      ['m', 'fathom'],
+      ['m/s', undefined],
+      [undefined, 'kn'],
+      ['ratio', 'percent'],
+      ['m/s', 'toString'],
+    ]) {
+      expect(profileWithPathUnit(METRIC_UNITS, si, target)).toBe(METRIC_UNITS);
+    }
   });
 });
 

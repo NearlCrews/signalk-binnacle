@@ -15,6 +15,7 @@ import type { CompanionState } from '$features/prewarm';
 import { type AlarmAudioState, primeAlarmAudio } from '$shared/audio';
 import {
   createMediaQuery,
+  depthMode,
   formatBearingOr,
   formatClockTime,
   formatLatitude,
@@ -564,8 +565,10 @@ const notices = $derived(
           {#if depthWatchPaused}
             <span class="word">Paused</span>
           {:else}
-            <b class="num">{formatLengthOr(depth.stale ? undefined : depth.meters, units.mode)}</b>
-            <span>{lengthUnit(units.mode)}</span>
+            <b class="num"
+              >{formatLengthOr(depth.stale ? undefined : depth.meters, depthMode(units.profile))}</b
+            >
+            <span>{lengthUnit(depthMode(units.profile))}</span>
             {#if depth.source}
               <span class="data-cell-qualifier datum">{DEPTH_SOURCE_LABELS[depth.source]}</span>
             {/if}

@@ -2,7 +2,7 @@ import { type ComponentProps, flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NotificationsStore } from '$entities/notifications';
 import type { UnitsStore } from '$entities/units';
-import { IMPERIAL_UNITS } from '$shared/lib';
+import { IMPERIAL_UNITS, METRIC_UNITS } from '$shared/lib';
 import { DEFAULT_THRESHOLDS, type PersistedValue, type Thresholds } from '$shared/settings';
 import type { AuthController } from '$shared/signalk';
 import { createFakeStorage } from '$shared/testing';
@@ -27,7 +27,7 @@ function mountPanel(overrides: Partial<ComponentProps<typeof AlarmsPanel>> = {})
           value: { ...DEFAULT_THRESHOLDS, dangerCpaMeters: 1000 },
           set,
         } as unknown as PersistedValue<Thresholds>,
-        units: { mode: 'metric' } as UnitsStore,
+        units: { mode: 'metric', profile: METRIC_UNITS } as UnitsStore,
         collisionMuted: false,
         collisionMuteRemainingMin: undefined,
         onToggleCollisionMute: () => {},

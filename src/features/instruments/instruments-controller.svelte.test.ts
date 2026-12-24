@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { METRIC_UNITS } from '$shared/lib';
 import { PersistedValue } from '$shared/settings';
 import { RETRY_DELAY_MS, SignalKStore, type SKFrame } from '$shared/signalk';
 import { jsonResponse } from '$shared/testing';
@@ -765,6 +766,33 @@ describe('createInstrumentsController', () => {
       ctrl.zoneAssessment?.(depthDef, { state: 'live', value: '15', unit: 'm', siValue: 15 }),
     ).toBe('Warning (server zones)');
 
+    ctrl.dispose();
+  });
+
+  it('shows one tile in the unit chosen for its path, and every other tile in the profile', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.includes('speedOverGround/meta')
+          ? jsonResponse(200, {
+              units: 'm/s',
+              displayUnits: { targetUnit: 'km/h', override: { targetUnit: 'km/h' } },
+            })
+          : jsonResponse(404, {}),
+      ),
+    );
+    const deps = makeDeps();
+    deps.tilesStore.set(['sog', 'depth']);
+    const ctrl = createInstrumentsController(deps);
+    const units = { mode: 'metric' as const, profile: METRIC_UNITS };
+    expect(ctrl.unitsFor(mustTile('sog'), units)).toBe(units);
+    ctrl.setOpen(true);
+    await flushPromises();
+    expect(ctrl.unitsFor(mustTile('sog'), units)).toEqual({
+      mode: 'metric',
+      profile: { ...METRIC_UNITS, speed: 'km/h' },
+    });
+    expect(ctrl.unitsFor(mustTile('depth'), units)).toBe(units);
     ctrl.dispose();
   });
 
