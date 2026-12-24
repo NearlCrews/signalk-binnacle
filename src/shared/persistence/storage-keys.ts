@@ -23,6 +23,8 @@ const BINNACLE_STORAGE_KEYS = {
   lookoutThresholds: { key: 'binnacle:lookout-thresholds', scope: 'profile' },
   units: { key: 'binnacle:units', scope: 'profile' },
   arrivalMuted: { key: 'binnacle:arrival-muted', scope: 'safety' },
+  collisionAlarmOff: { key: 'binnacle:collision-alarm-off', scope: 'safety' },
+  shallowAlarmOff: { key: 'binnacle:shallow-alarm-off', scope: 'safety' },
   xteLimit: { key: 'binnacle:xte-limit', scope: 'profile' },
   xteMuted: { key: 'binnacle:xte-muted', scope: 'safety' },
   // Per-device alarm loudness: a cockpit tablet and a berth display need different levels, so this

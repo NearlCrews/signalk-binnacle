@@ -48,6 +48,7 @@ import {
   WriteAccessNote,
 } from '$shared/ui';
 import { ALARM_LOG_KIND_LABELS, type AlarmLog } from './alarm-log.svelte';
+import type { AlarmSwitches, SwitchableAlarm } from './alarm-switches';
 import type { AlarmVolumeSetting } from './alarm-volume';
 import {
   canAcknowledgeNotification,
@@ -108,6 +109,8 @@ interface Props {
   // The shallow monitor's live state. Absent (an older caller, or SSR) leaves the section on the
   // locally configured threshold, which is what it did before the monitor existed.
   shallow?: ShallowMonitorSnapshot;
+  // This display's off switches for the collision and shallow alarms. Absent hides them.
+  switches?: AlarmSwitches;
   collisionMuted: boolean;
   collisionMuteRemainingMin: number | undefined;
   onToggleCollisionMute: () => void;
@@ -135,6 +138,7 @@ const {
   draftMeters = undefined,
   xte,
   shallow,
+  switches,
   collisionMuted,
   collisionMuteRemainingMin,
   onToggleCollisionMute,
@@ -152,6 +156,10 @@ const pendingCount = $derived(Object.keys(pendingActions).length);
 const bulkPending = $derived(Boolean(pendingActions.all));
 let confirmingReset = $state(false);
 let resetTrigger = $state<HTMLButtonElement>();
+// Turning an alarm off takes a second tap; turning it back on takes one.
+let confirmingOff = $state<SwitchableAlarm>();
+const switchButtons = $state<Partial<Record<SwitchableAlarm, HTMLButtonElement>>>({});
+const collisionOff = $derived(switches?.isOff('collision') ?? false);
 
 const localTime = (timestamp: string | undefined): string | undefined => {
   const ms = timestamp ? Date.parse(timestamp) : Number.NaN;
@@ -269,6 +277,48 @@ const listHasActions = $derived(
   ),
 );
 </script>
+
+{#snippet offSwitch(
+  alarm: SwitchableAlarm,
+  name: string,
+  consequence: string,
+)}
+  {#if switches}
+    {#if switches.isOff(alarm)}
+      <p class="muted-note sev-warning icon-note" role="status">
+        <TriangleAlert size={14} aria-hidden="true" />
+        <span>{consequence}</span>
+      </p>
+    {/if}
+    {#if confirmingOff === alarm}
+      <InlineConfirm
+        question={`Turn off the ${name} on this display until you turn it back on?`}
+        confirmLabel="Turn off"
+        onConfirm={() => {
+          switches.setOff(alarm, true);
+          confirmingOff = undefined;
+          void restoreFocusAfterCancel(() => switchButtons[alarm]);
+        }}
+        onCancel={() => {
+          confirmingOff = undefined;
+          void restoreFocusAfterCancel(() => switchButtons[alarm]);
+        }}
+      />
+    {:else}
+      <button
+        type="button"
+        class="btn reset"
+        bind:this={switchButtons[alarm]}
+        onclick={() => {
+          if (switches.isOff(alarm)) switches.setOff(alarm, false);
+          else confirmingOff = alarm;
+        }}
+      >
+        {switches.isOff(alarm) ? `Turn on ${name}` : `Turn off ${name}`}
+      </button>
+    {/if}
+  {/if}
+{/snippet}
 
 <SlideOver title="Alarms" closeLabel="Close alarms panel" {onClose} {onBack} bodyFlex>
   {#if error}
@@ -444,27 +494,29 @@ const listHasActions = $derived(
   </section>
   <section class="panel-section" aria-label="Mutes">
     <h3 class="caps-label">Mutes</h3>
-    <button
-      type="button"
-      class="btn mute-row"
-      class:is-on={collisionMuted}
-      aria-pressed={collisionMuted}
-      onclick={onToggleCollisionMute}
-    >
-      {#if collisionMuted}
-        <BellOff size={18} aria-hidden="true" />
-      {:else}
-        <Bell size={18} aria-hidden="true" />
-      {/if}
-      <span>Mute collision alarm</span>
-      <span class="mute-state" aria-hidden="true">{collisionMuted ? 'On' : 'Off'}</span>
-    </button>
-    {#if collisionMuted && collisionMuteRemainingMin !== undefined}
-      <!-- A status region, like every other state line here. It re-announces once a minute while
+    {#if !collisionOff}
+      <button
+        type="button"
+        class="btn mute-row"
+        class:is-on={collisionMuted}
+        aria-pressed={collisionMuted}
+        onclick={onToggleCollisionMute}
+      >
+        {#if collisionMuted}
+          <BellOff size={18} aria-hidden="true" />
+        {:else}
+          <Bell size={18} aria-hidden="true" />
+        {/if}
+        <span>Mute collision alarm</span>
+        <span class="mute-state" aria-hidden="true">{collisionMuted ? 'On' : 'Off'}</span>
+      </button>
+      {#if collisionMuted && collisionMuteRemainingMin !== undefined}
+        <!-- A status region, like every other state line here. It re-announces once a minute while
            this panel is open, which is the intended cadence: a running silence on the collision
            alarm is worth a minute-by-minute reminder for as long as the navigator keeps the panel
            up, and the text changes no faster than that. -->
-      <p class="muted-note" role="status">Turns back on in {collisionMuteRemainingMin} min</p>
+        <p class="muted-note" role="status">Turns back on in {collisionMuteRemainingMin} min</p>
+      {/if}
     {/if}
     <button
       type="button"
@@ -488,6 +540,11 @@ const listHasActions = $derived(
       Warn me when another vessel will pass closer than this distance (the closest pass) within this
       much time.
     </p>
+    {@render offSwitch(
+      'collision',
+      'collision alarm',
+      'The collision alarm is off: no sound, no alert, and nothing sent to the boat from this display, however close another vessel comes. The chart and the AIS list still show the risk.',
+    )}
     <Disclosure label="Adjust collision alarm sensitivity">
       <div class="group card-frame">
         <span class="group-title caps-label danger">Danger</span>
@@ -615,6 +672,11 @@ const listHasActions = $derived(
       Warn me when the depth under the boat reads under this much. Binnacle uses depth below the
       keel when the server provides it.
     </p>
+    {@render offSwitch(
+      'shallow',
+      'shallow water alarm',
+      'The shallow water alarm is off: no sound and no alert on this display, including for the depth zones set on the server. The depth readout still shows.',
+    )}
     <!-- A monitor that cannot see the bottom is a degraded safety state, not ordinary guidance, so
          it carries the caution color and icon rather than reading like the copy above it. The
          threshold field deliberately stays enabled: it is persisted configuration that takes effect
@@ -692,7 +754,10 @@ const listHasActions = $derived(
           list here.
         </p>
       {:else}
-        <ol class="bare-list log-list" reversed>
+        <!-- Safari requires an independently scrollable region to be keyboard focusable. -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: Safari requires this scroll region in the tab order. -->
+        <ol class="bare-list log-list" reversed tabindex="0">
           {#each logEntries as entry (entry)}
             <li class="log-row muted-note">
               <span class="num log-time">{formatClockTime(entry.timeMs)}</span>

@@ -49,6 +49,8 @@ describe('LookoutAlarm', () => {
   it('does not sound a non-danger even when escalating', () => {
     const { control, events } = createFakeAlarmControl();
     new LookoutAlarm(control).update('warning', false, false, true);
+    // All clear with the escalation flag still up is what an alarm turned off hands over.
+    new LookoutAlarm(control).update('clear', false, false, true);
     expect(events).toEqual([]);
   });
 

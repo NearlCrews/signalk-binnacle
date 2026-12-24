@@ -87,7 +87,7 @@ const {
   onOpenAlarms,
 }: Props = $props();
 
-const contacts = $derived(collision.assessment.contacts);
+const contacts = $derived(collision.alarmAssessment.contacts);
 const collisionDanger = $derived(contacts[0]?.severity === 'danger');
 const raisedGeneric = $derived(genericAlarms.filter(isRaisedNotification));
 const genericQuieted = $derived(

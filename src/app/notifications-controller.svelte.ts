@@ -10,6 +10,7 @@ import {
   canAcknowledgeNotification,
   canSilenceNotification,
   isRaisedNotification,
+  NOTIFICATION_PATH,
   notificationGrade,
   notificationLabel,
   selectGenericAlarms,
@@ -246,7 +247,7 @@ export function createNotificationsController(deps: NotificationsControllerDeps)
 
   $effect(() => {
     deps.lookoutAlarm.update(
-      deps.collision.assessment.worst,
+      deps.collision.alarmAssessment.worst,
       deps.collision.suppressed,
       deps.collisionMute.active,
       deps.collision.escalating,
@@ -255,7 +256,7 @@ export function createNotificationsController(deps: NotificationsControllerDeps)
   });
 
   const collisionAlert = $derived.by(() => {
-    const { contacts } = deps.collision.assessment;
+    const { contacts } = deps.collision.alarmAssessment;
     if ((deps.collision.suppressed && !deps.collision.escalating) || contacts.length === 0)
       return '';
     const nearest = contacts[0];
@@ -330,13 +331,24 @@ export function createNotificationsController(deps: NotificationsControllerDeps)
   });
 
   $effect(() => {
-    collisionNotifier.update(deps.collision.assessment);
+    collisionNotifier.update(deps.collision.alarmAssessment);
+  });
+
+  // Every station publishes to the one collision path, so another display clearing its own alert, or
+  // having its alarm turned off, also clears this one's for the rest of the boat. Raise it again on
+  // that edge: a display that is not alarming never answers, so two stations cannot trade writes.
+  let collisionAlertUp = false;
+  $effect(() => {
+    const up = deps.notificationsStore.list().some(({ path }) => path === NOTIFICATION_PATH);
+    if (collisionAlertUp && !up)
+      untrack(() => collisionNotifier.reassert(deps.collision.alarmAssessment));
+    collisionAlertUp = up;
   });
 
   $effect(() => {
     if (!deps.timeTravel.active) return;
     const dangerNow =
-      deps.collision.assessment.worst === 'danger' &&
+      deps.collision.alarmAssessment.worst === 'danger' &&
       (!deps.collision.suppressed || deps.collision.escalating);
     if (deps.mob.active || dangerNow) untrack(() => deps.timeTravel.exit());
   });
@@ -390,6 +402,13 @@ export function createNotificationsController(deps: NotificationsControllerDeps)
     },
     get genericAlarms() {
       return genericNotifications;
+    },
+    // The same alarms with the depth one the shallow monitor claims put back, for a record that must
+    // not depend on what this display is set to sound.
+    get standingAlarms() {
+      return selectGenericAlarms(deps.notificationsStore.list(), {
+        anchorCovered: deps.anchorNotificationCovered(),
+      });
     },
     get genericSounding() {
       return deps.genericAlarm.sounding;

@@ -55,7 +55,7 @@ let {
   anchor,
   units,
   vessel,
-  shallowAlarming,
+  shallowWater,
   shallowState = 'monitoring',
   radarHealth = { state: 'quiet' },
   autopilotChip = undefined,
@@ -73,6 +73,7 @@ let {
   onOpenHelp = undefined,
   onOpenAnchor = undefined,
   collisionMuteMinutes = undefined,
+  alarmSwitches = undefined,
   onUnmuteCollision = undefined,
   updateReady = false,
   onReload = undefined,
@@ -112,7 +113,8 @@ let {
   anchor: AnchorWatch;
   units: UnitsStore;
   vessel: OwnVessel;
-  shallowAlarming: boolean;
+  // Whether the depth is under the shallow limit, true with the alarm off as well.
+  shallowWater: boolean;
   // The shallow watch's honest state: any nonmonitoring grade names the pause instead of showing
   // a bare Depth placeholder.
   shallowState?: import('$features/lookout').ShallowMonitorState;
@@ -149,6 +151,8 @@ let {
   onOpenAnchor?: () => void;
   // The collision alarm's mute, in whole minutes left; undefined while it sounds normally.
   collisionMuteMinutes?: number;
+  // The navigator's off switches, so an alarm that is off is always named here with its way back.
+  alarmSwitches?: import('$features/lookout').AlarmSwitches;
   onUnmuteCollision?: () => void;
   // A new version of the app is waiting for a reload.
   updateReady?: boolean;
@@ -370,14 +374,16 @@ const latitude = $derived(coordinateParts(formatLatitude(vessel.position?.latitu
 const longitude = $derived(coordinateParts(formatLongitude(vessel.position?.longitude)));
 
 // The depth cell's hover and accessible title, one branch per state, so the template stays flat.
-function depthTitle(reading: DepthReading, alarming: boolean): string {
+function depthTitle(reading: DepthReading, shallow: boolean): string {
   if (shallowState === 'stale' || reading.stale)
     return 'Depth data is stale; the shallow watch is paused';
+  if (shallowState === 'off')
+    return `${shallow ? 'Shallow water: depth below the alarm threshold. ' : ''}The shallow water alarm is off on this display`;
   if (shallowState === 'no-reading')
     return 'The depth source is streaming unusable readings; the shallow watch is paused';
   if (shallowState === 'no-source')
     return 'No depth source is publishing; the shallow watch cannot monitor';
-  if (alarming) return 'Shallow water: depth below the alarm threshold';
+  if (shallow) return 'Shallow water: depth below the alarm threshold';
   if (reading.source) return DEPTH_SOURCE_TITLES[reading.source];
   return 'No depth source is publishing';
 }
@@ -407,8 +413,10 @@ const notices = $derived(
     gpsNeverReceived,
     linkDown,
     depthPaused: depthWatchPaused,
-    depthTitle: depthTitle(depth, shallowAlarming),
+    depthTitle: depthTitle(depth, shallowWater),
     collisionMuteMinutes,
+    collisionOff: alarmSwitches?.isOff('collision'),
+    shallowOff: alarmSwitches?.isOff('shallow'),
     soundOff,
     alertCount,
     weatherWarning,
@@ -422,6 +430,7 @@ const notices = $derived(
     onReconnect,
     onOpenHelp,
     onUnmuteCollision,
+    onTurnOnAlarm: (alarm) => alarmSwitches?.setOff(alarm, false),
     onEnableSound: primeAlarmAudio,
     onRetrySound: primeAlarmAudio,
     onOpenAlarms,
@@ -538,19 +547,18 @@ const notices = $derived(
       <button
         type="button"
         class="data-cell depth-readout slot-depth"
-        class:data-cell--alarm={shallowAlarming}
-        class:data-cell--warning={!shallowAlarming &&
-          (depth.stale || shallowState !== 'monitoring')}
-        class:subordinate={linkDown && !shallowAlarming}
-        class:stale-cue={linkDown && !shallowAlarming}
-        title={depthTitle(depth, shallowAlarming)}
-        onclick={() => chipNote.show(depthTitle(depth, shallowAlarming), CHIP_NOTE_MS)}
+        class:data-cell--alarm={shallowWater}
+        class:data-cell--warning={!shallowWater && (depth.stale || shallowState !== 'monitoring')}
+        class:subordinate={linkDown && !shallowWater}
+        class:stale-cue={linkDown && !shallowWater}
+        title={depthTitle(depth, shallowWater)}
+        onclick={() => chipNote.show(depthTitle(depth, shallowWater), CHIP_NOTE_MS)}
       >
         <span class="data-cell-label">
-          {#if shallowAlarming || depthWatchPaused}
+          {#if shallowWater || depthWatchPaused}
             <TriangleAlert size={12} aria-hidden="true" />
           {/if}
-          {shallowAlarming ? 'Shallow' : 'Depth'}
+          {shallowWater ? 'Shallow' : 'Depth'}
         </span>
         <span class="data-cell-value">
           {#if depthWatchPaused}

@@ -21,8 +21,9 @@ import { publishShallowZones, type ShallowPublishOutcome } from './zone-publish'
 
 // Whether the shallow alarm is actually watching the water. A tone that cannot fire is worth saying
 // out loud: a boat with no sounder, one whose sounder just dropped out, and one whose sounder is
-// streaming fresh but unusable values (bottom-lock loss publishes nulls) are all unmonitored.
-export type ShallowMonitorState = 'monitoring' | 'stale' | 'no-reading' | 'no-source';
+// streaming fresh but unusable values (bottom-lock loss publishes nulls) are all unmonitored. So is
+// one whose navigator turned the alarm off on this display.
+export type ShallowMonitorState = 'monitoring' | 'stale' | 'no-reading' | 'no-source' | 'off';
 
 // Which source sets the bound that currently governs the alarm. Server zones and the local
 // threshold merge conservatively: the deeper bound fires first, so the server can tighten the
@@ -37,6 +38,8 @@ interface ShallowControllerDeps {
   // has not set one. A getter for the same reason as the depth: the declaration can arrive after
   // construction. Optional: without it the fixed default stands, as before draft was consumed.
   getDraftMeters?: () => number | undefined;
+  // Whether the navigator has turned the shallow alarm off on this display.
+  isOff?: () => boolean;
   thresholds: PersistedValue<Thresholds>;
   units: UnitsStore;
   origin: string;
@@ -56,7 +59,7 @@ const DEGRADE_NOTICE_MS = 12_000;
 // How long the watch must go without alarming, or stay paused, before an acknowledgment lapses.
 const ACK_LAPSE_MS = 60_000;
 
-const DEGRADE_NOTICES: Record<Exclude<ShallowMonitorState, 'monitoring'>, string> = {
+const DEGRADE_NOTICES: Record<Exclude<ShallowMonitorState, 'monitoring' | 'off'>, string> = {
   stale: 'Shallow water watch paused: depth data lost.',
   'no-reading': 'Shallow water watch paused: no usable depth reading.',
   'no-source': 'Shallow water watch paused: the depth source stopped publishing.',
@@ -117,6 +120,7 @@ export function createShallowController(deps: ShallowControllerDeps) {
   );
 
   const monitorState = $derived.by<ShallowMonitorState>(() => {
+    if (deps.isOff?.()) return 'off';
     if (depth.source === undefined) return 'no-source';
     if (depth.stale) return 'stale';
     // Fresh frames carrying no usable number (bottom-lock loss) keep the cell live but the alarm
@@ -125,7 +129,9 @@ export function createShallowController(deps: ShallowControllerDeps) {
     return 'monitoring';
   });
 
-  const alarming = $derived.by(() => {
+  // Whether the water is shallow, which stays true with the alarm off: the depth readout and the
+  // handoff go on saying so, and only what demands attention reads `alarming`.
+  const shallow = $derived.by(() => {
     const { meters, stale } = depth;
     if (stale) return false;
     // Either bound fires: the server's zone bands or the skipper's local threshold, whichever
@@ -133,17 +139,26 @@ export function createShallowController(deps: ShallowControllerDeps) {
     if (isShallowAlarmActive(meters, stale, localLimit)) return true;
     return serverZones !== undefined && zoneStateFor(meters, serverZones) === 'alarm';
   });
+  const alarming = $derived(shallow && monitorState !== 'off');
 
   // The one depth notification the generic alarm should not double-sound: claimed only WHILE THIS
   // MONITOR IS ACTUALLY ALARMING, because that is the only moment two tones for one shoaling are
   // possible. Any divergence, a stale or null reading, cached zones drifting from the server's, a
   // threshold disagreement, leaves the claim released so the server's still-raised alarm reaches
   // the generic tone, strip, and badge. Erring to a brief double tone beats erring to silence.
-  const ownedNotificationPath = $derived(
-    serverZones !== undefined && winningPath !== undefined && alarming
-      ? `${NOTIFICATIONS_PREFIX}${winningPath}`
-      : undefined,
-  );
+  // Turning the alarm off claims it too: the server's zones are half of what this alarm merges, so
+  // leaving them to the generic tone would keep sounding the very alarm that was turned off. That
+  // claim holds while the zones are unknown (a reload, a reconnect, a failed fetch) and gives way
+  // only to an answer that carries no alarm zone, when some other producer must have raised it.
+  const ownedNotificationPath = $derived.by(() => {
+    void metaCache.version;
+    if (winningPath === undefined) return undefined;
+    const claimed =
+      monitorState === 'off'
+        ? serverZones !== undefined || !metaCache.get(winningPath)
+        : alarming && serverZones !== undefined;
+    return claimed ? `${NOTIFICATIONS_PREFIX}${winningPath}` : undefined;
+  });
 
   // The skipper's acknowledgment, device-local and never written to the server. It records the
   // depth it was given at: the tone returns if the water shoals past that by the re-arm margin, and
@@ -235,6 +250,12 @@ export function createShallowController(deps: ShallowControllerDeps) {
       clearDegradeCue();
       return;
     }
+    if (state === 'off') {
+      // Turned off by hand, so there is no lost watch to announce, now or while it stays off.
+      wasMonitoring = false;
+      clearDegradeCue();
+      return;
+    }
     if (!wasMonitoring) return;
     wasMonitoring = false;
     degradeNotice = DEGRADE_NOTICES[state];
@@ -298,6 +319,9 @@ export function createShallowController(deps: ShallowControllerDeps) {
     refreshMeta: () => metaCache.refresh(),
     get alarming() {
       return alarming;
+    },
+    get shallow() {
+      return shallow;
     },
     get acknowledged() {
       return acknowledged;

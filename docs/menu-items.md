@@ -233,7 +233,13 @@ source, and surrounding traffic before relying on it.
   The shallow threshold merges the server's depth zones with the locally configured limit
   conservatively: whichever bound is deeper governs, so the server can tighten the alarm but never
   quietly loosen it. The panel names which one is in force and says when no depth source is
-  publishing. **Local fallback off-course limit** and its mute control affect only this display's
+  publishing. The collision and shallow water alarms can each be turned off on this display, after a
+  confirming tap, and stay off across a reload until turned back on. An alarm that is off gives no
+  sound, no safety strip, and no spoken alert; the collision alarm also stops publishing from this
+  display, and the shallow alarm also quiets the depth zones the server sets on the path in use. The
+  chart, the AIS list, and the depth readout go on showing the risk, a handoff snapshot records both
+  the risk and the alarm as off, and man overboard, the anchor watch, and every other server alarm still sound.
+  **Local fallback off-course limit** and its mute control affect only this display's
   fallback monitor, not a server-owned off-course alarm. Resetting collision thresholds does not
   reset the shallow-water limit. Alarm audio is reported where an alarm lives, not in the status strip: the Alarms and
   Anchor watch panels state the grade (blocked until this display is tapped, failed to start, or
@@ -451,8 +457,8 @@ source, and surrounding traffic before relying on it.
   dot; otherwise it shows the worst problem's short word, in red for a dropped link, Offline, or
   failed radar and amber for a caution, with a count of the rest. A tap opens the Status list, every
   problem worst first with its explanation and action: Data link failed with Retry, a lost or
-  silent connection with Reconnect, Offline, No GPS fix, Waiting for GPS with Help, a collision alarm
-  mute with Unmute, a paused shallow watch, the alerts count (warn and alert grades, which sound
+  silent connection with Reconnect, Offline, No GPS fix, Waiting for GPS with Help, a collision or
+  shallow water alarm turned off with Turn on, a collision alarm mute with Unmute, a paused shallow watch, the alerts count (warn and alert grades, which sound
   nothing and raise no strip; Open Alarms), unassessed AIS targets with Open AIS, a weather warning
   with Open forecast, radar trouble with Open radar, an orientation fallback with Use north up,
   Chart Locker sign-in (Sign in) or trouble (Retry or Open offline charts), a ready update with

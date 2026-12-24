@@ -23,8 +23,11 @@ export interface HandoffFactDeps {
     topTcpaSeconds: number | undefined;
     ownFixLost?: boolean;
     nearestUnassessedMeters?: number;
+    alarmOff?: boolean;
   };
-  depthWatch: () => 'monitoring' | 'stale' | 'no-reading' | 'no-source';
+  depthWatch: () => 'monitoring' | 'stale' | 'no-reading' | 'no-source' | 'off';
+  // Whether the depth is under the shallow limit right now, whatever the alarm is set to.
+  shallowWater: () => boolean;
   radar: () => string;
   // The bounded session alarm chronology as a ready fact, or undefined when nothing alarmed.
   alarmChronology: () => HandoffFact | undefined;
@@ -52,6 +55,7 @@ const DEPTH_WATCH_TEXT = {
   stale: 'paused, depth reading is stale',
   'no-reading': 'paused, no depth reading',
   'no-source': 'no depth source on this server',
+  off: 'alarm turned off on this display',
 } as const;
 
 export function collectHandoffFacts(deps: HandoffFactDeps): HandoffFact[] {
@@ -111,9 +115,16 @@ export function collectHandoffFacts(deps: HandoffFactDeps): HandoffFact[] {
     collision.unassessed > 0
       ? `, ${collision.unassessed} contact${collision.unassessed === 1 ? '' : 's'} not assessable${unassessedCause}${nearestUnknown}`
       : '';
-  facts.push({ label: 'Collision watch', value: `${collision.worst}${top}${unassessed}` });
+  const alarmOff = collision.alarmOff ? ', alarm turned off on this display' : '';
+  facts.push({
+    label: 'Collision watch',
+    value: `${collision.worst}${top}${unassessed}${alarmOff}`,
+  });
 
-  facts.push({ label: 'Depth watch', value: DEPTH_WATCH_TEXT[deps.depthWatch()] });
+  facts.push({
+    label: 'Depth watch',
+    value: `${deps.shallowWater() ? 'shallow water now, ' : ''}${DEPTH_WATCH_TEXT[deps.depthWatch()]}`,
+  });
   facts.push({ label: 'Radar', value: deps.radar() });
 
   const chronology = deps.alarmChronology();

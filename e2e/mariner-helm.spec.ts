@@ -708,6 +708,44 @@ test('collision danger outranks shallow water, which waits as a chip', async ({ 
   await expect(page.getByRole('button', { name: /Shallow water/ })).toBeVisible();
 });
 
+test('the collision and shallow alarms can be turned off, and the status bar brings one back', async ({
+  page,
+}) => {
+  await openApp(page);
+  await sendDelta(page, [...OWN_FIX, { path: DEPTH, value: 2.5 }]);
+  await sendDelta(page, CLOSING_TARGET, TARGET_CONTEXT);
+  const collision = page.getByRole('complementary', { name: 'Collision danger' });
+  const shallow = page.getByRole('complementary', { name: 'Shallow water' });
+  await expect(collision).toBeVisible();
+
+  await openMenuItem(page, /^Alarms/);
+  for (const name of ['collision alarm', 'shallow water alarm']) {
+    await page.getByRole('button', { name: `Turn off ${name}` }).click();
+    const confirm = page.getByRole('group', { name: new RegExp(`Turn off the ${name}`) });
+    await confirm.getByRole('button', { name: 'Turn off' }).click();
+    await expect(page.getByRole('button', { name: `Turn on ${name}` })).toBeFocused();
+  }
+  // Both hazards still stand, this one inside the ring that overrides a mute, and nothing pops up.
+  await sendDelta(page, [...OWN_FIX, { path: DEPTH, value: 1.5 }]);
+  await sendDelta(page, CLOSING_TARGET, TARGET_CONTEXT);
+  await expect(page.locator('.status-strip .depth-readout')).toContainText('1.5');
+  await expect(collision).toBeHidden();
+  await expect(shallow).toBeHidden();
+  const axe = await new AxeBuilder({ page }).include('.panel-section').analyze();
+  expect(axe.violations).toEqual([]);
+
+  const status = page.locator('.status-strip .status-cell');
+  await expect(status).toContainText('Alarm off');
+  await status.click();
+  const row = page
+    .getByRole('dialog', { name: 'Status' })
+    .locator('.status-row')
+    .filter({ hasText: 'Shallow water alarm off' });
+  await row.getByRole('button', { name: 'Turn on' }).click();
+  await expect(shallow).toBeVisible();
+  await expect(collision).toBeHidden();
+});
+
 test('a shallow alarm closes the full-screen instrument dock on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openApp(page);

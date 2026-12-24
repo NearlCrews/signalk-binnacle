@@ -487,6 +487,31 @@ describe('assessContacts with custom Thresholds', () => {
   });
 });
 
+describe('CollisionAssessment with the alarm off', () => {
+  it('reports all clear to the alarms while the assessment still shows the danger', () => {
+    const store = dangerStore('vessels.a');
+    let off = $state(false);
+    const collision = new CollisionAssessment(
+      new OwnVessel(store),
+      new AisTargets(store),
+      createThresholds(),
+      undefined,
+      undefined,
+      undefined,
+      () => off,
+    );
+    expect(collision.alarmAssessment).toEqual(collision.assessment);
+    expect(collision.alarmAssessment.contacts).toHaveLength(1);
+
+    off = true;
+    expect(collision.alarmAssessment).toMatchObject({ worst: 'clear', contacts: [] });
+    expect(collision.assessment.contacts).toHaveLength(1);
+
+    off = false;
+    expect(collision.alarmAssessment.contacts).toHaveLength(1);
+  });
+});
+
 describe('CollisionAssessment acknowledge', () => {
   it('suppresses the acknowledged contact and re-arms when the worst contact changes', () => {
     const store = dangerStore('vessels.a');
