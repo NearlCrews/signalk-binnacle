@@ -6,6 +6,7 @@ import {
   type UserChartSource,
   UserCharts,
   userChartNeedsServerDelete,
+  userChartToSignalK,
   userChartUrlForDisplay,
   userChartUrlHasQuery,
 } from './user-charts.svelte';
@@ -143,6 +144,17 @@ describe('cleanUserChartSource', () => {
   it('drops duplicate persisted ids', () => {
     const charts = new UserCharts([valid, { ...valid, name: 'Duplicate' }], () => {});
     expect(charts.sources).toHaveLength(1);
+  });
+});
+
+describe('userChartToSignalK', () => {
+  it("names a vector chart's format the way the Signal K charts resource does", () => {
+    const source = { id: 'a', name: 'A', kind: 'vector' } as UserChartSource;
+    expect(userChartToSignalK(source, 'u')).toMatchObject({ type: 'tileJSON', format: 'pbf' });
+    expect(userChartToSignalK({ ...source, kind: 'raster' }, 'u')).toMatchObject({
+      type: 'tilelayer',
+      format: 'png',
+    });
   });
 });
 
