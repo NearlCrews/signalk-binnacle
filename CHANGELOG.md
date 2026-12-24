@@ -17,8 +17,30 @@ All notable changes to Binnacle are documented here. The format follows
   alarm strip, the Alarms panel, and the spoken announcement. Signal K server 2.38 and later sends
   the location, and NMEA 2000 alerts carry it.
 
+- Show an instrument tile in the unit set for its path on the Signal K server, when somebody set one.
+
+### Changed
+
+- Keep an acknowledged alarm on the alarm strip, quiet and marked Acknowledged, until its condition
+  clears. It used to disappear as if it were resolved. An alarm nobody has acknowledged still comes
+  first.
+- Releases publish through npm trusted publishing, with no stored token.
+
 ### Fixed
 
+- Drop, move, and raise the anchor through signalk-anchoralarm-plugin on a secured server. Binnacle
+  used plugin routes that need an administrator, so with ordinary read and write access every drop
+  fell back to a watch in this browser alone, without saying so. The Anchor panel now says when the
+  server refuses a drop.
+- Keep a man overboard alarm up when the server will not clear it from this station, and say where
+  to clear it. Cancel used to report it cleared here while it still stood at the station that raised
+  it.
+- Quiet the man overboard and anchor drag alarms here when another station silences or acknowledges
+  them. The strip stays up.
+- Save an added vector chart to the Signal K server. The server refused the chart's format, so other
+  devices never received it.
+- Show water depth in the server's depth unit when it differs from the length unit.
+- Point the App Store at the screenshots' real place in the package.
 - Scroll the session chronology in the Alarms panel from the keyboard.
 - Raise the boat-wide collision alert again when another display clears it while this one still sees
   the danger.
