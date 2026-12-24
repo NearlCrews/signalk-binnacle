@@ -1,3 +1,4 @@
+import type { SwitchableAlarm } from '$features/lookout';
 import type { RadarHelmHealth } from '$features/marine-radar';
 import type { CompanionState } from '$features/prewarm';
 import { type AlarmAudioState, alarmAudioNote } from '$shared/audio';
@@ -6,11 +7,13 @@ import { chartLockerSummary } from './chart-locker-status';
 // Every problem the status bar reports that is not one readout's own, worst first. The Status cell
 // shows the first one's word and counts the rest; its list shows them all with their actions.
 
-// The order within a tone. A collision mute and a silenced alarm lead the cautions, because each
-// one hides a safety signal rather than reporting a missing reading.
+// The order within a tone. An alarm turned off, a collision mute, and a silenced alarm lead the
+// cautions, because each one hides a safety signal rather than reporting a missing reading.
 export const NOTICE_ORDER = [
   'link',
   'offline',
+  'collision-off',
+  'shallow-off',
   'collision-mute',
   'sound',
   'fix',
@@ -76,6 +79,9 @@ export interface StatusNoticeInput {
   depthPaused: boolean;
   depthTitle?: string;
   collisionMuteMinutes?: number;
+  // The alarms the navigator has turned off on this display.
+  collisionOff?: boolean;
+  shallowOff?: boolean;
   soundOff?: AlarmAudioState;
   alertCount: number;
   weatherWarning?: string;
@@ -89,6 +95,7 @@ export interface StatusNoticeInput {
   onReconnect?: () => void;
   onOpenHelp?: () => void;
   onUnmuteCollision?: () => void;
+  onTurnOnAlarm?: (alarm: SwitchableAlarm) => void;
   onEnableSound?: () => void;
   onRetrySound?: () => void;
   onOpenAlarms?: () => void;
@@ -168,7 +175,30 @@ export function buildStatusNotices(input: StatusNoticeInput): StatusNotice[] {
       live: true,
     });
   }
-  if (input.collisionMuteMinutes !== undefined) {
+  if (input.collisionOff) {
+    add({
+      id: 'collision-off',
+      tone: 'warning',
+      icon: 'mute',
+      word: 'Alarm off',
+      title: 'Collision alarm off',
+      detail: 'This display gives no warning of other vessels, however close.',
+      action: button('Turn on', () => input.onTurnOnAlarm?.('collision')),
+    });
+  }
+  if (input.shallowOff) {
+    add({
+      id: 'shallow-off',
+      tone: 'warning',
+      icon: 'mute',
+      word: 'Alarm off',
+      title: 'Shallow water alarm off',
+      detail: 'This display gives no warning of shallow water.',
+      action: button('Turn on', () => input.onTurnOnAlarm?.('shallow')),
+    });
+  }
+  // A mute says nothing more while the whole alarm is off.
+  if (input.collisionMuteMinutes !== undefined && !input.collisionOff) {
     const minutes = input.collisionMuteMinutes;
     add({
       id: 'collision-mute',

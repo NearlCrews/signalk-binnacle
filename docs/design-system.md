@@ -421,15 +421,15 @@ Reach for these before writing scoped CSS. Each lives in the named module.
   - Calm, it reads All clear with the green connection dot, the light that used to sit in the bar's
     edge.
   - Otherwise it shows the worst problem's short word (red notices first, then amber, then news, each
-    in a fixed order that puts a collision mute and silenced alarm sound ahead of the missing
-    readings) in amber or red text with a hairline ring of the same color (a tint fill would drop the
+    in a fixed order that puts an alarm turned off, a collision mute, and silenced alarm sound ahead
+    of the missing readings) in amber or red text with a hairline ring of the same color (a tint fill would drop the
     text below AA in dusk), and a neutral `.badge--strong` count of the rest, which sort at or below
     its grade.
     Every word fits the narrowest column at `--text-lg`, which a browser test measures; a new notice
     needs a word that passes it.
   - A tap opens the Status list above the cell (`AnchoredMenu` as a dialog): one row per problem,
     worst first, its full title, one explaining line, and its action (Enable, Try again, Reconnect,
-    Retry, Help, Unmute, Open Alarms, Use north up, Sign in, Reload), each action described by its
+    Retry, Help, Turn on, Unmute, Open Alarms, Use north up, Sign in, Reload), each action described by its
     row. An action that clears its own row moves focus to the next; an emptied list closes and
     returns focus to the cell. An alarm-grade safety event closes it, with the menu and More.
   - The cell's name is its visible text followed by every other problem's word. Live notices

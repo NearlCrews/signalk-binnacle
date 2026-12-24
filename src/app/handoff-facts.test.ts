@@ -21,6 +21,7 @@ function deps(overrides: Partial<HandoffFactDeps> = {}): HandoffFactDeps {
       topTcpaSeconds: undefined,
     }),
     depthWatch: () => 'monitoring',
+    shallowWater: () => false,
     radar: () => 'not streaming',
     alarmChronology: () => undefined,
     companionHeadline: () => undefined,
@@ -48,6 +49,26 @@ describe('collectHandoffFacts', () => {
     expect(fact(facts, 'Depth watch')).toBe('monitoring');
     expect(fact(facts, 'Weather forecast')).toBe('not loaded');
     expect(fact(facts, 'Route offline coverage')).toBe('not checked this session');
+  });
+
+  it('says when an alarm is turned off, and still reports what the watch would have seen', () => {
+    const facts = collectHandoffFacts(
+      deps({
+        collision: () => ({
+          worst: 'danger',
+          unassessed: 0,
+          topCpaMeters: 185.2,
+          topTcpaSeconds: 300,
+          alarmOff: true,
+        }),
+        depthWatch: () => 'off',
+        shallowWater: () => true,
+      }),
+    );
+    expect(fact(facts, 'Collision watch')).toBe(
+      'danger, closest 0.10 nm in 5 min, alarm turned off on this display',
+    );
+    expect(fact(facts, 'Depth watch')).toBe('shallow water now, alarm turned off on this display');
   });
 
   it('names a path only when more than one recent source feeds it', () => {

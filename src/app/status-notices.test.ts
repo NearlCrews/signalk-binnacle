@@ -112,6 +112,24 @@ describe('buildStatusNotices', () => {
     expect(only({ collisionMuteMinutes: 1 }).title).toBe('Collision alarm muted, 1 minute left');
   });
 
+  it('names each alarm that is off and turns back on the one that was tapped', () => {
+    const onTurnOnAlarm = vi.fn();
+    const notices = buildStatusNotices(
+      calm({ collisionOff: true, shallowOff: true, collisionMuteMinutes: 4, onTurnOnAlarm }),
+    );
+    // The running mute drops out: it has nothing to add while the whole alarm is off.
+    expect(notices.map(({ id, title }) => [id, title])).toEqual([
+      ['collision-off', 'Collision alarm off'],
+      ['shallow-off', 'Shallow water alarm off'],
+    ]);
+    for (const notice of notices) {
+      expect(notice).toMatchObject({ word: 'Alarm off', icon: 'mute', tone: 'warning' });
+      expect(actionLabel(notice)).toBe('Turn on');
+      if (notice.action?.kind === 'button') notice.action.run();
+    }
+    expect(onTurnOnAlarm.mock.calls).toEqual([['collision'], ['shallow']]);
+  });
+
   it('offers only the alarm sound action that can work', () => {
     const blocked = only({ soundOff: 'blocked', onEnableSound: () => {} });
     expect(blocked).toMatchObject({ word: 'Sound off', title: 'Alarm sound off', icon: 'mute' });

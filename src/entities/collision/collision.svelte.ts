@@ -403,6 +403,10 @@ export class CollisionAssessment {
   // assessment and a value captured at construction cannot go stale.
   #radarContacts: () => readonly CollisionContact[];
 
+  // Whether the navigator has turned the collision alarm off on this display. A getter for the same
+  // reason as the others: the switch lives in the lookout feature, which this entity cannot import.
+  #alarmOff: () => boolean;
+
   // The worst-contact signature (id and severity) that was acknowledged. The alert is
   // suppressed only while the current worst contact still matches it, so a new or more
   // severe contact re-arms the alert automatically. Held as fields rather than a joined
@@ -486,6 +490,7 @@ export class CollisionAssessment {
     anchored: () => boolean = () => false,
     now: () => number = Date.now,
     radarContacts: () => readonly CollisionContact[] = () => NO_SECONDARY_CONTACTS,
+    alarmOff: () => boolean = () => false,
   ) {
     this.#vessel = vessel;
     this.#targets = targets;
@@ -493,10 +498,18 @@ export class CollisionAssessment {
     this.#anchored = anchored;
     this.#now = now;
     this.#radarContacts = radarContacts;
+    this.#alarmOff = alarmOff;
   }
 
   get assessment(): Assessment {
     return this.#assessment;
+  }
+
+  // What may call for attention: the tone, the strip, the spoken alert, and the published
+  // notification read this one, and it is all clear while the alarm is off. The chart, the vessel
+  // list, and the handoff facts read `assessment`, which goes on telling the truth.
+  get alarmAssessment(): Assessment {
+    return this.#alarmOff() ? EMPTY_ASSESSMENT : this.#assessment;
   }
 
   // True when the current worst contact has been acknowledged and has not since changed or

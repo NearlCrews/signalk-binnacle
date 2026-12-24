@@ -8,12 +8,20 @@ All notable changes to Binnacle are documented here. The format follows
 
 ### Added
 
+- Turn the collision alarm or the shallow water alarm off on this display, from its section in the
+  Alarms panel. An alarm that is off gives no sound, pop-up, or spoken alert until you turn it back
+  on, even after a reload, and the status bar shows **Alarm off** with **Turn on** the whole time.
+  The chart, the AIS list, and the depth readout still show the risk. Man overboard, the anchor
+  watch, and other Signal K alarms are not affected.
 - Show where on the vessel an alarm comes from, such as "High temperature (Engine Room)", in the
   alarm strip, the Alarms panel, and the spoken announcement. Signal K server 2.38 and later sends
   the location, and NMEA 2000 alerts carry it.
 
 ### Fixed
 
+- Scroll the session chronology in the Alarms panel from the keyboard.
+- Raise the boat-wide collision alert again when another display clears it while this one still sees
+  the danger.
 - Respect the boat's `autoAdvance` setting, which a coming Signal K server release adds to the
   Course API. With it set to off or perpendicular, Binnacle no longer moves the route on at the
   arrival circle.

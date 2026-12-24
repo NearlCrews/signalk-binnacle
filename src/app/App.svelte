@@ -84,6 +84,7 @@ import {
   alarmChronologyFact,
   CollisionMute,
   createAlarmLog,
+  createAlarmSwitches,
   createAlarmVolume,
   createShallowController,
   GenericAlarm,
@@ -298,6 +299,9 @@ const authToken = $derived(auth.token ?? undefined);
 const accessResolved = $derived(auth.status === 'authenticated' || auth.status === 'unsecured');
 const net = new OnlineStatus();
 const thresholds = createThresholds();
+// The navigator's own off switches for the collision and shallow alarms, per display. The log is
+// constructed below and read only when a switch is tapped.
+const alarmSwitches = createAlarmSwitches((event) => alarmLog.record(event));
 // Anchored own vessel treats moored and swinging boats as non-hazards, silencing the busy-anchorage
 // nuisance; the callback reads anchor (constructed below) lazily, only from inside the assessment.
 // The sixth argument feeds radar ARPA contacts beside AIS; like the anchor getter it is read
@@ -309,6 +313,7 @@ const collision = new CollisionAssessment(
   () => anchor.watching,
   undefined,
   () => marineRadar.store.collisionContacts,
+  () => alarmSwitches.isOff('collision'),
 );
 // Every Binnacle-owned tone routes through one coordinator, so simultaneous alarms cannot sum at
 // the speaker and priority is deterministic: MOB and an escalating close-quarters collision are
@@ -1456,6 +1461,7 @@ function onSetRadarPower(status: RadarStatus): void {
 const shallowController = createShallowController({
   getSafetyDepth: () => vessel.safetyDepth,
   getDraftMeters: () => vessel.draftMeters,
+  isOff: () => alarmSwitches.isOff('shallow'),
   thresholds,
   units,
   origin,
@@ -1511,7 +1517,7 @@ const wakeLock = createWakeLockHolder({
     anchor.watching ||
     mob.active ||
     genericAlarm.sounding ||
-    (!collision.suppressed && collision.assessment.worst === 'danger'),
+    (!collision.suppressed && collision.alarmAssessment.worst === 'danger'),
 });
 
 const notificationsController = createNotificationsController({
@@ -1636,8 +1642,8 @@ const handoff = createHandoffController({
         ttgBasis: courseGuidance.timeToGoBasis,
       }),
       alarms: () => ({
-        raised: genericAlarms.filter(isRaisedNotification).length,
-        worst: worstRaisedNotification(genericAlarms)?.state,
+        raised: notificationsController.standingAlarms.filter(isRaisedNotification).length,
+        worst: worstRaisedNotification(notificationsController.standingAlarms)?.state,
         collisionMutedUntilMs: collisionMute.active
           ? Date.now() + collisionMute.remainingMs
           : undefined,
@@ -1649,8 +1655,10 @@ const handoff = createHandoffController({
         topTcpaSeconds: collision.assessment.contacts[0]?.tcpaSeconds,
         ownFixLost: collision.assessment.ownFixLost,
         nearestUnassessedMeters: collision.assessment.nearestUnassessed?.rangeMeters,
+        alarmOff: alarmSwitches.isOff('collision'),
       }),
       depthWatch: () => shallowController.monitorState,
+      shallowWater: () => shallowController.shallow,
       alarmChronology: () => alarmChronologyFact(alarmLog),
       companionHeadline: () => latestCompanionHeadline(companionAi.reports, clock.now),
       radar: () =>
@@ -1692,7 +1700,8 @@ $effect(() => {
 // exit-on-danger. The docked (non-modal) dock is unaffected.
 const emergencySafetyActive = $derived(
   mob.active ||
-    (collision.assessment.worst === 'danger' && (!collision.suppressed || collision.escalating)) ||
+    (collision.alarmAssessment.worst === 'danger' &&
+      (!collision.suppressed || collision.escalating)) ||
     anchor.dragging ||
     anchor.blindAlarm ||
     (shallowController.alarming && !shallowController.acknowledged) ||
@@ -1779,11 +1788,12 @@ const safetyAnnunciator = createSafetyController({
       text: collisionAlert,
       history: {
         label: 'Collision danger',
-        active: collision.assessment.worst === 'danger',
+        active: collision.alarmAssessment.worst === 'danger',
         acknowledged: collision.suppressed,
         status:
-          collision.assessment.worst !== 'danger' &&
-          (collision.assessment.ownFixLost || collision.assessment.unassessed.length > 0)
+          alarmSwitches.isOff('collision') ||
+          (collision.assessment.worst !== 'danger' &&
+            (collision.assessment.ownFixLost || collision.assessment.unassessed.length > 0))
             ? 'unavailable'
             : 'current',
       },
@@ -2733,7 +2743,7 @@ const soundOff = $derived(
     watchArmed({
       anchorWatching: anchor.watching,
       shallowMonitoring: shallowController.monitorState === 'monitoring',
-      aisTargets: aisCount,
+      aisTargets: alarmSwitches.isOff('collision') ? 0 : aisCount,
       routeActive: courseGuidance.active,
       alarmRaised: emergencySafetyActive,
     }),
@@ -3037,6 +3047,7 @@ const plotterServices = {
   trackSettings,
   categoriesOpen: layerCategoriesOpen,
   arrivalMuted,
+  alarmSwitches,
   alarmVolume,
   alarmLog,
   wakeLock,
@@ -3429,7 +3440,7 @@ const plotterActions = {
     {anchor}
     {units}
     {vessel}
-    shallowAlarming={shallowController.alarming}
+    shallowWater={shallowController.shallow}
     shallowState={shallowController.monitorState}
     {radarHealth}
     autopilotChip={autopilot.chip}
@@ -3453,6 +3464,7 @@ const plotterActions = {
     onOpenHelp={() => openHelpPanel('gps')}
     onOpenAnchor={() => openPanel('anchor')}
     collisionMuteMinutes={collisionMute.active ? muteRemainingMin : undefined}
+    {alarmSwitches}
     onUnmuteCollision={() => collisionMute.unmute()}
     {updateReady}
     onReload={() => {

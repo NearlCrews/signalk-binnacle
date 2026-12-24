@@ -236,6 +236,7 @@ interface FlatProps {
   // The shallow-water alarm the safety rail renders; App passes the controller itself.
   shallowAlarm: import('$features/lookout').ShallowAlarmView;
   arrivalMuted: import('$shared/settings').PersistedValue<boolean>;
+  alarmSwitches: import('$features/lookout').AlarmSwitches;
   alarmVolume: import('$features/lookout').AlarmVolumeSetting;
   alarmLog: import('$features/lookout').AlarmLog;
   wakeLock: { readonly state: import('$shared/pwa').WakeLockState };
@@ -339,6 +340,7 @@ type ServiceKey =
   | 'trackSettings'
   | 'categoriesOpen'
   | 'arrivalMuted'
+  | 'alarmSwitches'
   | 'alarmVolume'
   | 'alarmLog'
   | 'wakeLock'
@@ -532,6 +534,7 @@ const {
   trackSettings,
   categoriesOpen,
   arrivalMuted,
+  alarmSwitches,
   alarmVolume,
   alarmLog,
   wakeLock,
@@ -1969,6 +1972,7 @@ $effect(() => {
               collisionMuted={collisionMute.active}
               {collisionMuteRemainingMin}
               onToggleCollisionMute={toggleCollisionMute}
+              switches={alarmSwitches}
               arrivalMuted={arrivalMuted.value}
               onToggleArrivalMute={() => {
                 const muted = !arrivalMuted.value;

@@ -41,10 +41,13 @@ interface Options {
   // The declared draft handed to the controller; left off, the harness exercises the
   // optional-absent path every pre-existing case ran with.
   draft?: number;
+  // Start with the alarm turned off on this display.
+  off?: boolean;
 }
 
 function harness(options: Options) {
   let depth = $state(options.depth ?? reading());
+  let off = $state(options.off ?? false);
   const { control, events } = createFakeAlarmControl();
   const degrade = options.degrade ? createFakeAlarmControl() : undefined;
   // Seeded without shallowDepthMeters, matching createThresholds: absent means the skipper never
@@ -65,6 +68,7 @@ function harness(options: Options) {
   const controller = createShallowController({
     getSafetyDepth: () => depth,
     getDraftMeters: options.draft === undefined ? undefined : () => options.draft,
+    isOff: () => off,
     thresholds,
     units,
     origin: 'http://sk',
@@ -79,6 +83,10 @@ function harness(options: Options) {
     thresholds,
     setDepth(next: DepthReading) {
       depth = next;
+      flushSync();
+    },
+    setOff(next: boolean) {
+      off = next;
       flushSync();
     },
   };
@@ -132,6 +140,72 @@ describe('createShallowController', () => {
 
     test.setDepth(reading({ meters: 6 }));
     expect(test.events).toEqual(['start', 'stop']);
+  });
+
+  it('goes quiet at once when turned off, and sounds again when turned back on in the shallows', async () => {
+    const test = mount({ depth: reading({ meters: 2 }) });
+    await flushPromises();
+    expect(test.events).toEqual(['start']);
+
+    test.setOff(true);
+    expect(test.events).toEqual(['start', 'stop']);
+    expect(test.controller.alarming).toBe(false);
+    expect(test.controller.alert).toBe('');
+    expect(test.controller.monitorState).toBe('off');
+    test.setDepth(reading({ meters: 0.5 }));
+    expect(test.events).toEqual(['start', 'stop']);
+    // The readout still learns that the water is shallow, and that it no longer is.
+    expect(test.controller.shallow).toBe(true);
+    test.setDepth(reading({ meters: 20 }));
+    expect(test.controller.shallow).toBe(false);
+    test.setDepth(reading({ meters: 0.5 }));
+
+    test.setOff(false);
+    expect(test.events).toEqual(['start', 'stop', 'start']);
+    expect(test.controller.alarming).toBe(true);
+  });
+
+  it('claims the depth alarm of the server zones while off, so the generic tone stays quiet too', async () => {
+    const test = mount({
+      off: true,
+      depth: reading({ meters: 1 }),
+      token: 'tok-1',
+      zones: [{ upper: 4, state: 'alarm' }],
+    });
+    await flushPromises();
+    flushSync();
+    expect(test.events).toEqual([]);
+    expect(test.controller.ownedNotificationPath).toBe(`notifications.${KEEL_PATH}`);
+  });
+
+  it('keeps that claim while the zones are unknown: loading, reloading, and after a failed fetch', async () => {
+    const owned = `notifications.${KEEL_PATH}`;
+    const test = mount({ off: true, token: 'tok-1', zones: [{ upper: 4, state: 'alarm' }] });
+    expect(test.controller.ownedNotificationPath).toBe(owned);
+    await flushPromises();
+    test.controller.refreshMeta();
+    expect(test.controller.ownedNotificationPath).toBe(owned);
+
+    const failing = mount({ off: true, status: 500 });
+    await flushPromises();
+    flushSync();
+    expect(failing.controller.ownedNotificationPath).toBe(owned);
+  });
+
+  it('leaves a depth alarm that no server zone explains to the generic tone while off', async () => {
+    const test = mount({ off: true, depth: reading({ meters: 1 }), zones: [] });
+    await flushPromises();
+    flushSync();
+    expect(test.controller.ownedNotificationPath).toBeUndefined();
+  });
+
+  it('announces no lost watch when the depth drops out after the alarm was turned off', async () => {
+    const test = mount({ degrade: true });
+    await flushPromises();
+    test.setOff(true);
+    test.setDepth(reading({ stale: true }));
+    expect(test.degradeEvents).toEqual([]);
+    expect(test.controller.degradeNotice).toBe('');
   });
 
   it('fetches the zones of the winning depth path with the auth token, once per path', async () => {

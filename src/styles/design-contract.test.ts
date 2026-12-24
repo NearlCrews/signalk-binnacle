@@ -241,7 +241,7 @@ describe('design contract: helm readouts', () => {
       );
     // The motion readouts share one snippet; it and the depth cell both carry the cue.
     expect(strip).toMatch(/\{#snippet motionCell\([\s\S]*?class:stale-cue=\{linkDown\}/);
-    expect(strip).toContain('class:stale-cue={linkDown && !shallowAlarming}');
+    expect(strip).toContain('class:stale-cue={linkDown && !shallowWater}');
   });
 });
 

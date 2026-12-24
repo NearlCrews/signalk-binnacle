@@ -5,7 +5,9 @@ import type { UnitsStore } from '$entities/units';
 import { IMPERIAL_UNITS } from '$shared/lib';
 import { DEFAULT_THRESHOLDS, type PersistedValue, type Thresholds } from '$shared/settings';
 import type { AuthController } from '$shared/signalk';
+import { createFakeStorage } from '$shared/testing';
 import AlarmsPanel from './AlarmsPanel.svelte';
+import { createAlarmSwitches } from './alarm-switches';
 
 const mounted: Array<() => void> = [];
 
@@ -201,6 +203,41 @@ describe('AlarmsPanel threshold reset', () => {
     panel.click('Reset');
     expect(panel.set).toHaveBeenCalledWith(DEFAULT_THRESHOLDS);
     expect(panel.target.textContent).not.toContain('Reset collision thresholds?');
+  });
+});
+
+describe('AlarmsPanel off switches', () => {
+  it('turns an alarm off only after the confirm step, says so, and turns it on in one tap', () => {
+    const switches = createAlarmSwitches(undefined, createFakeStorage());
+    const panel = mountPanel({ switches });
+    const text = () => panel.target.textContent?.replaceAll(/\s+/g, ' ') ?? '';
+
+    panel.click('Turn off collision alarm');
+    expect(text()).toContain('Turn off the collision alarm on this display');
+    expect(switches.isOff('collision')).toBe(false);
+    panel.click('Cancel');
+    expect(switches.isOff('collision')).toBe(false);
+
+    panel.click('Turn off collision alarm');
+    panel.click('Turn off');
+    expect(switches.isOff('collision')).toBe(true);
+    expect(switches.isOff('shallow')).toBe(false);
+    expect(text()).toContain('The collision alarm is off');
+    // The ten-minute mute has nothing left to mute.
+    expect(text()).not.toContain('Mute collision alarm');
+
+    panel.click('Turn on collision alarm');
+    expect(switches.isOff('collision')).toBe(false);
+    expect(text()).toContain('Mute collision alarm');
+  });
+
+  it('switches the shallow water alarm on its own', () => {
+    const switches = createAlarmSwitches(undefined, createFakeStorage());
+    const panel = mountPanel({ switches });
+    panel.click('Turn off shallow water alarm');
+    panel.click('Turn off');
+    expect(switches.isOff('shallow')).toBe(true);
+    expect(switches.isOff('collision')).toBe(false);
   });
 });
 

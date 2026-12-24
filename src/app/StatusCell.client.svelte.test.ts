@@ -248,6 +248,7 @@ describe('StatusCell words', () => {
     'No link',
     'No data',
     'Offline',
+    'Alarm off',
     'Muted',
     'Sound off',
     'No sound',

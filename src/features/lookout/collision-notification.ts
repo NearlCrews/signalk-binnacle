@@ -78,4 +78,11 @@ export class CollisionNotifier {
     this.#active = value.state !== 'normal';
     void this.#publish(NOTIFICATION_PATH, value);
   }
+
+  // Raise again an alert that something else cleared while this display still stands behind it.
+  reassert(assessment: Assessment): void {
+    if (!this.#active) return;
+    this.#last = undefined;
+    this.update(assessment);
+  }
 }

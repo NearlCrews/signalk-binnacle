@@ -6,6 +6,8 @@ import * as signalk from '$shared/signalk';
 import { createFrameFactory } from '$shared/testing';
 import { createNotificationsController } from './notifications-controller.svelte';
 
+const flushPromises = () => new Promise<void>((r) => setTimeout(r, 0));
+
 vi.mock('$shared/signalk', async (importOriginal) => ({
   ...(await importOriginal<typeof import('$shared/signalk')>()),
   acknowledgeNotification: vi.fn(),
@@ -35,9 +37,13 @@ const DANGER: Assessment = {
   ],
 };
 
+const CLEAR: Assessment = { unassessed: [], worst: 'clear', contacts: [] };
+
 function setup(
   options: {
     assessment?: Assessment;
+    // The collision alarm is turned off on this display.
+    alarmOff?: boolean;
     apiAvailable?: boolean;
     writeBlocked?: boolean;
     timeTravelActive?: boolean;
@@ -77,6 +83,7 @@ function setup(
     client: client as never,
     collision: {
       assessment,
+      alarmAssessment: options.alarmOff ? CLEAR : assessment,
       suppressed: options.suppressed ?? false,
       escalating: options.escalating ?? false,
     } as never,
@@ -246,6 +253,58 @@ describe('createNotificationsController', () => {
     expect(test.timeTravel.exit).toHaveBeenCalledOnce();
     const quiet = mount({ timeTravelActive: true, suppressed: true, escalating: false });
     expect(quiet.timeTravel.exit).not.toHaveBeenCalled();
+  });
+
+  it('stays quiet everywhere while the collision alarm is off, even for an escalating danger', async () => {
+    const test = mount({ alarmOff: true, escalating: true, timeTravelActive: true });
+    await Promise.resolve();
+    expect(test.lookoutAlarm.update).toHaveBeenCalledWith('clear', false, false, true, false);
+    expect(test.controller.collisionAlert).toBe('');
+    expect(test.client.publish).not.toHaveBeenCalled();
+    expect(test.timeTravel.exit).not.toHaveBeenCalled();
+  });
+
+  it('raises the boat-wide alert again when another station clears it, once per clear', async () => {
+    const path = 'notifications.navigation.collision';
+    const frame = createFrameFactory();
+    const alarm = { state: 'alarm', method: ['visual', 'sound'], message: 'Collision danger' };
+    const normal = { state: 'normal', method: [], message: 'No collision risk' };
+    const relay = (store: signalk.SignalKStore, value: unknown) => {
+      store.applyFrame(frame({ [path]: value }));
+      flushSync();
+    };
+
+    const store = new signalk.SignalKStore();
+    const test = mount({ apiAvailable: false, notificationsStore: new NotificationsStore(store) });
+    await flushPromises();
+    expect(test.client.publish).toHaveBeenCalledTimes(1);
+    relay(store, alarm);
+    await flushPromises();
+    expect(test.client.publish).toHaveBeenCalledTimes(1);
+    relay(store, normal);
+    await flushPromises();
+    expect(test.client.publish).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(test.client.publish.mock.lastCall)).toContain('"state":"alarm"');
+
+    // The station whose alarm is off has nothing to stand behind, so it never answers.
+    const quietStore = new signalk.SignalKStore();
+    const quiet = mount({
+      alarmOff: true,
+      apiAvailable: false,
+      notificationsStore: new NotificationsStore(quietStore),
+    });
+    relay(quietStore, alarm);
+    relay(quietStore, normal);
+    await flushPromises();
+    expect(quiet.client.publish).not.toHaveBeenCalled();
+  });
+
+  it('counts the depth alarm the shallow monitor claims among the standing alarms', () => {
+    const depth = 'notifications.environment.depth.belowKeel';
+    const notifications = [{ path: depth, state: 'alarm', message: 'Shallow', activation: 1 }];
+    const test = mount({ ownedDepthPath: depth, notifications });
+    expect(test.controller.genericAlarms).toEqual([]);
+    expect(test.controller.standingAlarms.map(({ path }) => path)).toEqual([depth]);
   });
 
   it('records only the newly muted notification activations returned by the local alarm', () => {

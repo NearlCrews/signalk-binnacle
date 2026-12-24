@@ -29,7 +29,7 @@ function baseProps() {
     anchor,
     units: new UnitsStore(),
     vessel,
-    shallowAlarming: false,
+    shallowWater: false,
     onEnableSound: () => {},
     pinnedActions: [],
     clock,
@@ -125,10 +125,22 @@ describe('StatusStrip depth alarm', () => {
   });
 
   it('marks the Depth readout and swaps its tooltip when the shallow alarm is sounding', () => {
-    const html = body({ ...baseProps(), shallowAlarming: true });
+    const html = body({ ...baseProps(), shallowWater: true });
     expect(openingTag(html, 'depth-readout')).toContain('data-cell--alarm');
     expect(html).toContain('Shallow water: depth below the alarm threshold');
     expect(html).toContain('Shallow');
+  });
+
+  it('still marks shallow water on the Depth readout with the alarm off, and says it is off', () => {
+    const off = { ...baseProps(), shallowState: 'off' as const };
+    const shallow = body({ ...off, shallowWater: true });
+    expect(openingTag(shallow, 'depth-readout')).toContain('data-cell--alarm');
+    expect(shallow).toContain(
+      'Shallow water: depth below the alarm threshold. The shallow water alarm is off on this display',
+    );
+    const deep = body(off);
+    expect(openingTag(deep, 'depth-readout')).not.toContain('data-cell--alarm');
+    expect(openingTag(deep, 'depth-readout')).toContain('data-cell--warning');
   });
 
   it('warns the SOG readout when the fix is lost but the speed path is still fresh', () => {

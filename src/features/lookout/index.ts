@@ -3,6 +3,11 @@ import { createRetryableLazyUiLoader } from '$shared/lib';
 export { default as AlarmStrip } from './AlarmStrip.svelte';
 export type { AlarmLog, AlarmLogEntry, AlarmLogEvent, AlarmLogKind } from './alarm-log.svelte';
 export { alarmChronologyFact, alarmLogTail, createAlarmLog } from './alarm-log.svelte';
+export {
+  type AlarmSwitches,
+  createAlarmSwitches,
+  type SwitchableAlarm,
+} from './alarm-switches';
 export { type AlarmVolumeSetting, createAlarmVolume } from './alarm-volume';
 export { CollisionMute } from './collision-mute.svelte';
 export type { SkNotification } from './collision-notification';
