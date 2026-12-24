@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DEG_TO_RAD } from '$shared/lib';
+import type { InstrumentTrendDescriptor } from '$entities/instrument-trend';
+import { DEG_TO_RAD, METRIC_UNITS } from '$shared/lib';
 import {
   TREND_STALE_AFTER_SEC,
   trendAnnotation,
   trendCoverage,
   trendDangerSide,
+  trendDisplayFor,
   trendNoiseFloor,
 } from './trend-metrics';
 
@@ -80,6 +82,20 @@ describe('trendAnnotation', () => {
     // A change exactly at the floor is still noise.
     expect(trendAnnotation(series([10, 11]), 1)?.verdict).toBe('steady');
     expect(trendAnnotation(series([10, 11]), 1)?.netChange).toBe(1);
+  });
+});
+
+describe('trendDisplayFor', () => {
+  it('reads depth in the depth unit when it differs from the length unit', () => {
+    const descriptor = {
+      display: 'depth',
+      metricPrecision: 1,
+      imperialPrecision: 0,
+    } as InstrumentTrendDescriptor;
+    const display = trendDisplayFor(descriptor, { ...METRIC_UNITS, depth: 'ft' });
+    expect(display.unit).toBe('ft');
+    expect(display.digits).toBe(0);
+    expect(display.convert(0.3048)).toBeCloseTo(1);
   });
 });
 

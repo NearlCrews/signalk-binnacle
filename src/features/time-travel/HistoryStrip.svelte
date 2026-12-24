@@ -6,6 +6,7 @@ import Play from '@lucide/svelte/icons/play';
 import type { UnitsStore } from '$entities/units';
 import {
   DAY_MS,
+  depthMode,
   formatLengthOr,
   formatPressureOr,
   formatSpeedOr,
@@ -44,7 +45,7 @@ const MOTION_NOTE_ID = 'time-travel-motion-note';
 const current = $derived(controller.current);
 const acceptedPreset = $derived(controller.accepted?.preset);
 const selectedRangeId = $derived(controller.requestedRangeId ?? controller.rangeId);
-const depthUnit = $derived(lengthUnit(units.profile));
+const depthUnit = $derived(lengthUnit(depthMode(units.profile)));
 const baroUnit = $derived(pressureUnit(units.profile));
 const speedUnitLabel = $derived(speedUnit(units.profile));
 const timestamp = $derived(formatTimeTravelTimestamp(controller.scrubMs));
@@ -306,7 +307,7 @@ const liveMessage = $derived.by(() => {
           <div class="data-cell" title="Depth below transducer, average">
             <span class="data-cell-label">Depth · avg</span>
             <span class="data-cell-value"
-              ><b class="num">{formatLengthOr(current.depth ?? null, units.profile)}</b>
+              ><b class="num">{formatLengthOr(current.depth ?? null, depthMode(units.profile))}</b>
               <span>{depthUnit}</span> <span class="data-cell-qualifier">Xducer</span></span
             >
           </div>

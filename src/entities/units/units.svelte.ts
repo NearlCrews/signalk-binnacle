@@ -72,6 +72,11 @@ const LAND_DISTANCE_UNITS: Record<string, UnitsProfile['landDistance']> = {
   miles: 'mi',
 };
 
+// Own keys only: the name comes from the server, and a plain lookup would answer for 'toString'.
+function unitFrom<T>(vocabulary: Record<string, T>, target: string): T | undefined {
+  return Object.hasOwn(vocabulary, target) ? vocabulary[target] : undefined;
+}
+
 function categoryUnit<T>(
   categories: NonNullable<PresetCategories['categories']>,
   names: readonly string[],
@@ -79,7 +84,8 @@ function categoryUnit<T>(
 ): T | undefined {
   for (const name of names) {
     const target = categories[name]?.targetUnit;
-    if (target && target in vocabulary) return vocabulary[target];
+    const unit = target === undefined ? undefined : unitFrom(vocabulary, target);
+    if (unit) return unit;
   }
   return undefined;
 }
@@ -95,12 +101,43 @@ export function profileFromPreset(preset: PresetCategories | undefined): UnitsPr
   const base = family === 'imperial' ? IMPERIAL_UNITS : METRIC_UNITS;
   return {
     length: categoryUnit(categories, ['length', 'depth'], LENGTH_UNITS) ?? base.length,
+    depth: categoryUnit(categories, ['depth', 'length'], LENGTH_UNITS) ?? base.depth,
     speed: categoryUnit(categories, ['speed'], SPEED_UNITS) ?? base.speed,
     temperature: categoryUnit(categories, ['temperature'], TEMPERATURE_UNITS) ?? base.temperature,
     pressure: categoryUnit(categories, ['pressure'], PRESSURE_UNITS) ?? base.pressure,
     precip: categoryUnit(categories, ['precipitation'], PRECIP_UNITS) ?? base.precip,
     landDistance: categoryUnit(categories, ['distance'], LAND_DISTANCE_UNITS) ?? base.landDistance,
   };
+}
+
+// The profile for one path that the server gives a display unit of its own. The path's SI unit says
+// which category the choice belongs to. A unit this app cannot show leaves the profile as it is.
+export function profileWithPathUnit(
+  profile: UnitsProfile,
+  siUnit: string | undefined,
+  target: string | undefined,
+): UnitsProfile {
+  if (target === undefined) return profile;
+  switch (siUnit) {
+    case 'm/s': {
+      const speed = unitFrom(SPEED_UNITS, target);
+      return speed ? { ...profile, speed } : profile;
+    }
+    case 'm': {
+      const length = unitFrom(LENGTH_UNITS, target);
+      return length ? { ...profile, length, depth: length } : profile;
+    }
+    case 'K': {
+      const temperature = unitFrom(TEMPERATURE_UNITS, target);
+      return temperature ? { ...profile, temperature } : profile;
+    }
+    case 'Pa': {
+      const pressure = unitFrom(PRESSURE_UNITS, target);
+      return pressure ? { ...profile, pressure } : profile;
+    }
+    default:
+      return profile;
+  }
 }
 
 // The display-unit preference: the server's unit preferences when the server has them, otherwise

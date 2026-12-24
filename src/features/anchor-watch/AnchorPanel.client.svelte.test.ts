@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AnchorWatch } from '$entities/anchor';
 import type { UnitsStore } from '$entities/units';
 import { OwnVessel } from '$entities/vessel';
+import { METRIC_UNITS } from '$shared/lib';
 import { type AuthController, SignalKStore } from '$shared/signalk';
 import { createFakeStorage } from '$shared/testing';
 import AnchorPanel from './AnchorPanel.svelte';
@@ -21,7 +22,7 @@ function mountPanel() {
     auth: { writeBlocked: false } as AuthController,
     anchor,
     vessel,
-    units: { mode: 'metric' } as UnitsStore,
+    units: { mode: 'metric', profile: METRIC_UNITS } as UnitsStore,
     onDrop: vi.fn(),
     onRaise: vi.fn(),
     onSetRadius: vi.fn(),

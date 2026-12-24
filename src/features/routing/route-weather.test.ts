@@ -143,6 +143,7 @@ describe('windLineText', () => {
   it('honors the preference profile speed category', () => {
     const profile: UnitsProfile = {
       length: 'm',
+      depth: 'm',
       speed: 'm/s',
       temperature: 'C',
       pressure: 'hPa',

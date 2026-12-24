@@ -43,6 +43,7 @@ function makeController(overrides: Partial<InstrumentsController> = {}): Instrum
     refreshCatalog: () => {},
     refreshLiveCatalog: () => {},
     resolvedLabel: (def) => def.label,
+    unitsFor: (_def, units) => units,
     zoneState: () => 'normal',
     resubscribe: () => {},
     dispose: () => {},

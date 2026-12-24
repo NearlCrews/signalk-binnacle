@@ -17,6 +17,10 @@ export interface PathMeta {
   zones?: MetaZone[];
   units?: string;
   displayName?: string;
+  // The unit somebody chose for this one path on the server, in the server's vocabulary. The preset
+  // unit the server fills in for every other path is left out: it follows the token's user, which
+  // need not be the person at this display, and UnitsStore already resolves theirs.
+  displayUnit?: string;
   // The path's declared staleness window in SECONDS (the server's meta.timeout): 0 means never
   // stale, 'auto' means the server derives it per source. Only an explicit declaration is carried;
   // the server's derived and default windows stay server-internal.
@@ -97,9 +101,11 @@ export async function fetchPathMeta(
   token: string | undefined,
   path: string,
 ): Promise<PathMeta | undefined> {
-  const url = `${base}/signalk/v1/api/vessels/self/${path.replaceAll('.', '/')}/meta`;
+  const url = `${base}/signalk/v1/api/vessels/self/${path.replaceAll('.', '/')}/meta?displayUnitsOverride=true`;
   const body = await fetchAuthedJson<unknown>(url, token);
   if (!isRecord(body)) return undefined;
+  const override = isRecord(body.displayUnits) ? body.displayUnits.override : undefined;
+  const displayUnit = isRecord(override) ? override.targetUnit : undefined;
   const zones = Array.isArray(body.zones) ? body.zones.filter(isMetaZone) : undefined;
   const timeout =
     body.timeout === 'auto' || (isFiniteNumber(body.timeout) && body.timeout >= 0)
@@ -109,6 +115,7 @@ export async function fetchPathMeta(
     zones,
     units: typeof body.units === 'string' ? body.units : undefined,
     displayName: typeof body.displayName === 'string' ? body.displayName : undefined,
+    displayUnit: typeof displayUnit === 'string' ? displayUnit : undefined,
     timeout,
   };
 }

@@ -17,6 +17,7 @@ import {
   playTestTone,
 } from '$shared/audio';
 import {
+  depthMode,
   feetToMeters,
   formatClockTime,
   formatLengthOr,
@@ -149,7 +150,8 @@ const {
 }: Props = $props();
 
 const t = $derived(thresholds.value);
-const displayUnits = $derived(units.profile ?? units.mode);
+const displayUnits = $derived(units.profile);
+const depthUnits = $derived(depthMode(units.profile));
 const alerts = $derived(notifications.list());
 let pendingActions = $state<Record<string, boolean>>({});
 const pendingCount = $derived(Object.keys(pendingActions).length);
@@ -184,15 +186,15 @@ function setSeconds(key: 'dangerTcpaSeconds' | 'warningTcpaSeconds', minutes: nu
 const cpaNm = (meters: number): number => metersToNauticalMiles(meters) ?? 0;
 const tcpaMin = (seconds: number): number => seconds / 60;
 
-// The shallow-water threshold follows the server unit preference (meters or feet), unlike CPA and
+// The shallow-water threshold follows the server's depth unit (meters or feet), unlike CPA and
 // TCPA above, which always read as nautical miles and minutes regardless of that preference.
 const shallowDepthMeters = $derived(t.shallowDepthMeters ?? defaultShallowLimitMeters(draftMeters));
 const shallowDepthDisplay = $derived(
-  units.mode === 'imperial' ? (metersToFeet(shallowDepthMeters) ?? 0) : (shallowDepthMeters ?? 0),
+  depthUnits === 'imperial' ? (metersToFeet(shallowDepthMeters) ?? 0) : (shallowDepthMeters ?? 0),
 );
 function setShallowDepth(value: number): void {
   if (!Number.isFinite(value) || value < 0) return;
-  const meters = units.mode === 'imperial' ? feetToMeters(value) : value;
+  const meters = depthUnits === 'imperial' ? feetToMeters(value) : value;
   if (!Number.isFinite(meters) || meters > MAX_SHALLOW_DEPTH_METERS) return;
   thresholds.set({ ...thresholds.value, shallowDepthMeters: meters });
 }
@@ -227,7 +229,7 @@ const logEntries = $derived(alarmLog ? alarmLog.entries.toReversed() : []);
 const maxCpaNm = cpaNm(MAX_COLLISION_CPA_METERS);
 const maxTcpaMin = MAX_COLLISION_TCPA_SECONDS / 60;
 const maxShallowDepth = $derived(
-  units.mode === 'imperial'
+  depthUnits === 'imperial'
     ? (metersToFeet(MAX_SHALLOW_DEPTH_METERS) ?? MAX_SHALLOW_DEPTH_METERS)
     : MAX_SHALLOW_DEPTH_METERS,
 );
@@ -697,8 +699,8 @@ const listHasActions = $derived(
     {#if serverShallowBound !== undefined}
       <p class="muted-note">
         The server's depth zones also alarm at
-        <span class="num">{formatLengthOr(serverShallowBound, units.mode)}</span>
-        {lengthUnit(units.mode)}. The deeper of that bound and this setting fires the alarm; edit
+        <span class="num">{formatLengthOr(serverShallowBound, depthUnits)}</span>
+        {lengthUnit(depthUnits)}. The deeper of that bound and this setting fires the alarm; edit
         the depth zones on the Signal K server to change the server's side.
       </p>
     {:else if shallow?.serverZonesActive}
@@ -709,10 +711,10 @@ const listHasActions = $derived(
     {/if}
     <UnitField
       label="Shallow depth"
-      unit={lengthUnit(units.mode)}
+      unit={lengthUnit(depthUnits)}
       min={0}
       max={maxShallowDepth}
-      step={units.mode === 'imperial' ? 1 : 0.5}
+      step={depthUnits === 'imperial' ? 1 : 0.5}
       ariaLabel="Shallow water depth threshold"
       value={shallowDepthDisplay}
       onCommit={setShallowDepth}
@@ -733,7 +735,7 @@ const listHasActions = $derived(
         disabled={auth.writeBlocked || zonePublish.busy || zonePublish.winningPath === undefined}
       >
         {publishArm.armed
-          ? `Alarm every station under ${formatLengthOr(zonePublish.effectiveLimitMeters, units.mode)} ${lengthUnit(units.mode)}?`
+          ? `Alarm every station under ${formatLengthOr(zonePublish.effectiveLimitMeters, depthUnits)} ${lengthUnit(depthUnits)}?`
           : 'Publish to the boat'}
       </button>
       {#if zonePublish.busy}

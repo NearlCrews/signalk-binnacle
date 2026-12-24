@@ -1,1 +1,1 @@
-export { UnitsStore } from './units.svelte';
+export { profileWithPathUnit, UnitsStore } from './units.svelte';

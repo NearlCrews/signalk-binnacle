@@ -5,7 +5,6 @@ import type {
 import {
   CUBIC_METERS_TO_US_GALLONS,
   DEG_TO_RAD,
-  lengthUnit,
   metersToFeet,
   pressureUnit,
   pressureValue,
@@ -43,7 +42,7 @@ function displayUnit(kind: InstrumentTrendDisplayKind, units: UnitsProfile): str
     case 'speed':
       return speedUnit(units);
     case 'depth':
-      return lengthUnit(units);
+      return units.depth;
     case 'pressure':
       return pressureUnit(units);
     case 'temperature':
@@ -79,7 +78,7 @@ function converter(
     case 'speed':
       return (value) => speedValue(value, units);
     case 'depth':
-      return units.length === 'ft' ? metersToFeet : identity;
+      return units.depth === 'ft' ? metersToFeet : identity;
     case 'pressure':
       return (value) => pressureValue(value, units);
     case 'temperature':
@@ -114,7 +113,7 @@ function converter(
 function usesImperialPrecision(kind: InstrumentTrendDisplayKind, units: UnitsProfile): boolean {
   switch (kind) {
     case 'depth':
-      return units.length === 'ft';
+      return units.depth === 'ft';
     case 'pressure':
       return units.pressure === 'inHg' || units.pressure === 'psi';
     case 'temperature':

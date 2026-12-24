@@ -135,6 +135,7 @@ export type UnitsMode = 'metric' | 'imperial';
 
 export interface UnitsProfile {
   length: 'm' | 'ft';
+  depth: 'm' | 'ft';
   speed: 'kn' | 'km/h' | 'mph' | 'm/s';
   temperature: 'C' | 'F';
   pressure: 'hPa' | 'mbar' | 'inHg' | 'psi';
@@ -144,6 +145,7 @@ export interface UnitsProfile {
 
 export const METRIC_UNITS: UnitsProfile = {
   length: 'm',
+  depth: 'm',
   speed: 'kn',
   temperature: 'C',
   pressure: 'hPa',
@@ -153,6 +155,7 @@ export const METRIC_UNITS: UnitsProfile = {
 
 export const IMPERIAL_UNITS: UnitsProfile = {
   length: 'ft',
+  depth: 'ft',
   speed: 'kn',
   temperature: 'F',
   pressure: 'inHg',
@@ -168,6 +171,12 @@ export function resolveUnits(selection: UnitsSelection): UnitsProfile {
   if (selection === 'metric') return METRIC_UNITS;
   if (selection === 'imperial') return IMPERIAL_UNITS;
   return selection;
+}
+
+// The selection to hand the length formatters for a water depth. A Signal K server names the depth
+// unit apart from the length unit, so a boat can sound in feet and measure in meters.
+export function depthMode(units: UnitsSelection): UnitsMode {
+  return resolveUnits(units).depth === 'ft' ? 'imperial' : 'metric';
 }
 
 export const METERS_PER_FOOT = 0.3048;

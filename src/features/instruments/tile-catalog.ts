@@ -11,6 +11,7 @@ import { asNumber, isLatLon } from '$shared/geo';
 import type { ReactiveClock, UnitsSelection } from '$shared/lib';
 import {
   CUBIC_METERS_TO_US_GALLONS,
+  depthMode,
   formatBearingOr,
   formatDuration,
   formatFixed,
@@ -34,10 +35,12 @@ import {
 import type { MetaZone, SignalKStore } from '$shared/signalk';
 import { SK_PATHS } from '$shared/signalk';
 
+export type TileUnits = Pick<UnitsStore, 'mode' | 'profile'>;
+
 export interface TileDeps {
   vessel: OwnVessel;
   store: SignalKStore;
-  units: UnitsStore;
+  units: TileUnits;
   clock: ReactiveClock;
   course: CourseGuidance;
 }
@@ -216,7 +219,10 @@ const unitSample =
   (value: unknown, { units }: TileDeps): string =>
     `${format(asNumber(value), units.profile)} ${unit(units.profile)}`;
 const sampleSpeed = unitSample(formatSpeedOr, speedUnit);
-const sampleDepth = unitSample(formatLengthOr, lengthUnit);
+const sampleDepth = unitSample(
+  (value, units) => formatLengthOr(value, depthMode(units)),
+  (units) => lengthUnit(depthMode(units)),
+);
 const samplePressure = unitSample(formatPressureOr, pressureUnit);
 const sampleTemperature = unitSample(formatTemperatureOr, temperatureUnit);
 
@@ -377,11 +383,11 @@ const DEPTH_DEF: TileDef = {
   read({ vessel, store, clock, units }) {
     const reading = vessel.safetyDepth;
     const state = grade(store.cell(reading.path), clock);
-    const profile = units.profile;
+    const shown = depthMode(units.profile);
     return {
       state,
-      value: formatLengthOr(reading.meters, profile),
-      unit: lengthUnit(profile),
+      value: formatLengthOr(reading.meters, shown),
+      unit: lengthUnit(shown),
       siValue: reading.meters,
       referenceLabel: reading.source ? DEPTH_SOURCE_LABELS[reading.source] : undefined,
       activePath: reading.path,

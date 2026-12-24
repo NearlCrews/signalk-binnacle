@@ -5,7 +5,7 @@ import InstrumentDetail from './InstrumentDetail.svelte';
 import InstrumentsCustomize from './InstrumentsCustomize.svelte';
 import type { InstrumentsController } from './instruments-controller.svelte';
 import NumericTile from './NumericTile.svelte';
-import { staleAgeText, type TileDeps } from './tile-catalog';
+import { staleAgeText, type TileDef, type TileDeps } from './tile-catalog';
 import { createTileHistory } from './tile-history.svelte';
 import WindTile from './WindTile.svelte';
 
@@ -44,6 +44,11 @@ $effect(() => {
 // Hoisted so the tile selection resolves (validate the persisted ids, scan the catalog) once per
 // real change instead of once per clock tick: both the effect below and the template read this.
 const tiles = $derived(controller.tiles);
+// A tile can read in a unit of its own, so each gets the dependencies with its units in place.
+const depsFor = (def: TileDef): TileDeps => ({
+  ...deps,
+  units: controller.unitsFor(def, deps.units),
+});
 const detailDef = $derived(detailId ? tiles.find((def) => def.id === detailId) : undefined);
 
 // Session-only sparkline history: sampled here on the shared reactive clock so the buffers only
@@ -99,12 +104,13 @@ $effect(() => {
     {/snippet}
   </PanelHeader>
   {#if detailDef}
-    {@const reading = detailDef.read(deps)}
+    {@const detailDeps = depsFor(detailDef)}
+    {@const reading = detailDef.read(detailDeps)}
     {@const zone = controller.zoneState(detailDef, reading.siValue)}
     <InstrumentDetail
       def={detailDef}
       label={controller.resolvedLabel(detailDef)}
-      {deps}
+      deps={detailDeps}
       {reading}
       {zone}
       assessment={controller.zoneAssessment?.(detailDef, reading)}
@@ -132,7 +138,7 @@ $effect(() => {
         </div>
       {/if}
       {#each tiles as def (def.id)}
-        {@const reading = def.read(deps)}
+        {@const reading = def.read(depsFor(def))}
         {@const zone = controller.zoneState(def, reading.siValue)}
         {@const staleAge = staleAgeText(deps, def, reading)}
         {#if def.kind === 'wind'}

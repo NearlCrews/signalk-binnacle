@@ -54,7 +54,7 @@ describe('fetchPathMeta', () => {
     expect(meta?.zones).toHaveLength(3);
     const [url, init] = fetchMock.mock.calls[0];
     const expectedUrl =
-      'http://pi/signalk/v1/api/vessels/self/environment/depth/belowTransducer/meta';
+      'http://pi/signalk/v1/api/vessels/self/environment/depth/belowTransducer/meta?displayUnitsOverride=true';
     expect(url).toBe(expectedUrl);
     expect((init as RequestInit).headers).toMatchObject({ Authorization: 'Bearer tok' });
   });
@@ -92,6 +92,22 @@ describe('fetchPathMeta', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(200, { zones })));
     const meta = await fetchPathMeta('http://pi', undefined, 'a.b');
     expect(zoneStateFor(3, meta?.zones)).toBe('warning');
+  });
+
+  // The server fills displayUnits in for every path from a preset. Only the override field says
+  // that somebody chose a unit for this one path.
+  it('carries only a unit chosen for the path itself, never the preset filled in for it', async () => {
+    for (const [displayUnits, chosen] of [
+      [{ category: 'speed', targetUnit: 'kn', override: { targetUnit: 'km/h' } }, 'km/h'],
+      [{ category: 'speed', targetUnit: 'kn', override: {} }, undefined],
+      [{ category: 'speed', targetUnit: 'kn' }, undefined],
+      [{ category: 'speed', override: { targetUnit: 3 } }, undefined],
+      ['kn', undefined],
+    ] as const) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(200, { displayUnits })));
+      const meta = await fetchPathMeta('http://pi', undefined, 'a.b');
+      expect(meta?.displayUnit).toBe(chosen);
+    }
   });
 
   it('carries a declared timeout through and drops malformed ones', async () => {
