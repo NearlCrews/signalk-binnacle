@@ -193,7 +193,7 @@ export function userChartToSignalK(source: UserChartSource, url: string): Signal
     identifier: source.id,
     name: source.name,
     type: vector ? 'tileJSON' : 'tilelayer',
-    format: vector ? 'mvt' : 'png',
+    format: vector ? 'pbf' : 'png',
     url,
   };
   if (source.bounds) chart.bounds = source.bounds;
