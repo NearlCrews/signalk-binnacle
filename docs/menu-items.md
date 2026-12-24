@@ -187,8 +187,11 @@ source, and surrounding traffic before relying on it.
   Overlays view. Rejected area writes retain the draft for **Retry save** or **Discard draft**, and
   canceling the emission confirmation restores focus without saving. See
   [Marine radar](marine-radar.md).
-- **Anchor watch** prefers the Signal K Anchor API and falls back to a browser-only watch. A fresh GPS
-  fix is required to drop. Lost GPS makes browser drag detection visibly degraded, while a server
+- **Anchor watch** prefers the Signal K Anchor API, then the signalk-anchoralarm-plugin, and falls back
+  to a browser-only watch. Read and write access is enough for either server path, and a server that
+  refuses the drop is named in the panel rather than passed over. A drop that the plugin watches is
+  placed under the bow when the server knows `sensors.gps.fromBow` and the heading is fresh. A fresh
+  GPS fix is required to drop. Lost GPS makes browser drag detection visibly degraded, while a server
   watch remains active independently. A browser watch whose GPS fix stays lost for about 30 seconds
   sounds the anchor tone and shows an "Anchor watch: no GPS" strip with per-episode Acknowledge
   (which re-arms when the fix returns) and Raise. Acknowledging any anchor strip leaves
@@ -210,6 +213,8 @@ source, and surrounding traffic before relying on it.
   time reports elapsed time as unknown. Steering to the mark and canceling MOB require separate
   confirmations tied to the current mark and course; steering warns about replacing an active
   course and any coupled autopilot. Closing the alarm never means the person has been recovered.
+  Only the station that raised an MOB can clear it. Cancel on any other station keeps the strip up
+  and says so when the server refuses.
 - **Alarms** lists bounded, validated Signal K notifications by severity, and its menu entry carries
   the live count of raised generic alarms. Any inbound alarm or emergency grade notification outside the
   dedicated hazards sounds a shared tone and raises a safety strip offering Silence, Acknowledge,
@@ -226,7 +231,10 @@ source, and surrounding traffic before relying on it.
   acceptance alone is not confirmation: Binnacle waits for a matching state update, checks the
   server after a bounded wait, and offers retry if status remains unconfirmed. **Mute here** stays
   available for this display even when server actions are unsupported, blocked, or pending.
-  Acknowledgment marks an alarm as seen; it does not resolve the condition. A disconnected stream is labeled because displayed
+  Acknowledgment marks an alarm as seen; it does not resolve the condition, so an acknowledged alarm
+  goes quiet and keeps its strip, marked Acknowledged, until the condition clears. Silencing or
+  acknowledging at any station quiets this one too, the MOB and anchor alarms included.
+  A disconnected stream is labeled because displayed
   alarm state may be stale. Collision warnings publish as visual-only Signal K deltas, while danger
   alarms use the Notifications API with visual and sound methods. Collision and shallow-water
   settings stay in safe numeric bounds, in SI internally, with conversion only at display inputs.
