@@ -286,7 +286,9 @@ publication still needs the owner's explicit go immediately before that step.
 
 The full command hierarchy lives in `package.json`: `verify:fast` adds type checks to `verify:commit`,
 `verify` adds coverage, build, and size budgets, and `verify:browser` adds the existing-build browser
-matrix. `verify:ci` is `verify:browser` plus package integrity and both dependency audits.
+matrix. `verify:ci` is `verify:browser` plus package integrity and both dependency audits. `ci.yml`
+runs it as `verify:ci:checks` beside the browser matrix, which is split over machines by engine and by
+Playwright's `--shard`. `check-workflows.mjs` fails if the jobs stop adding up to `verify:ci`.
 `verify:release` uses the release-specific package checks and also runs both dependency audits.
 `test:e2e:fast` builds and runs Chromium only;
 `test:e2e:cross-browser` builds and runs all projects. Do not start competing Playwright suites on

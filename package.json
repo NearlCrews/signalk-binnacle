@@ -112,7 +112,8 @@
     "verify:fast": "npm run verify:commit && npm run check",
     "verify": "npm run verify:fast && npm run test:coverage && npm run build && npm run size",
     "verify:browser": "npm run verify && npm run test:e2e:gate",
-    "verify:ci": "npm run verify && npm run test:e2e:gate && npm run package:check && npm run audit:runtime && npm run audit:full",
+    "verify:ci": "npm run verify:ci:checks && npm run test:e2e:gate",
+    "verify:ci:checks": "npm run verify && npm run package:check && npm run audit:runtime && npm run audit:full",
     "verify:release": "npm run verify && npm run test:e2e:gate && npm run package:check:release && npm run audit:runtime && npm run audit:full",
     "hooks": "git config core.hooksPath .githooks && chmod +x .githooks/pre-commit .githooks/pre-push"
   },

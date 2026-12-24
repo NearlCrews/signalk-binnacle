@@ -6,6 +6,7 @@ import {
   leafCommands,
   matchesNodeFloor,
   playwrightProjectEngines,
+  splitGateFailures,
   vitestBrowserEngines,
   workflowFailures,
 } from './workflow-policy.mjs';
@@ -198,6 +199,46 @@ test('requires every engine a browser suite launches to be installed first', () 
     [],
   );
   assert.ok(installCheck(browserJob(['npx playwright install-deps', 'npm test'])).length);
+});
+
+test('requires the jobs a gate is split between to run all of it, shards included', () => {
+  const shard = '--shard=$' + '{{ matrix.shard }}/$' + '{{ strategy.job-total }}';
+  /** @param {{ matrix?: string, args?: string, checks?: string }} parts */
+  const split = ({ matrix = 'shard: [1, 2]', args = `--fully-parallel ${shard}`, checks }) =>
+    splitGateFailures(
+      `jobs:
+  verify:
+    steps:
+      - run: ${checks ?? 'npm run verify'}
+  browser:
+    strategy:
+      matrix:
+        ${matrix}
+    steps:
+      - run: npm run test:e2e:gate -- ${args}
+`,
+      'ci.yml',
+      scripts,
+      'verify:ci',
+      ['chromium', 'webkit-smoke'],
+    );
+  assert.deepEqual(split({}), []);
+  const both = '--project=chromium --project=webkit-smoke';
+  assert.deepEqual(split({ args: `${both} --fully-parallel ${shard}` }), []);
+  assert.match(
+    split({ args: `--project=chromium --fully-parallel ${shard}` }).join('\n'),
+    /no job runs the Playwright projects webkit-smoke/u,
+  );
+  assert.match(split({ checks: 'npm test' }).join('\n'), /no job runs "npm audit --omit=dev/u);
+  // A gap in the list, a total that does not count the matrix, or a second axis loses tests.
+  for (const part of [
+    { matrix: 'shard: [1, 3]' },
+    { args: '--fully-parallel --shard=1/2' },
+    { matrix: 'shard: [1, 2]\n        node: [22, 24]' },
+  ]) {
+    assert.match(split(part).join('\n'), /must run every shard/u);
+    assert.match(split(part).join('\n'), /no job runs "playwright test"/u);
+  }
 });
 
 test('tells the full audit apart from the runtime audit', () => {

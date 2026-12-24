@@ -7,6 +7,7 @@ import {
   matchesNodeFloor,
   parseWorkflow,
   playwrightProjectEngines,
+  splitGateFailures,
   vitestBrowserEngines,
   workflowFailures,
 } from './workflow-policy.mjs';
@@ -68,6 +69,14 @@ for (const path of workflowPaths) {
     ...browserInstallFailures(source, path, scripts, { e2e: e2e.engines, vitest: vitest.engines }),
   );
 }
+
+// ci.yml runs verify:ci as several jobs, so the browser suite can be split over machines.
+const ciPath = `${workflowDir}/ci.yml`;
+failures.push(
+  ...splitGateFailures(readFileSync(ciPath, 'utf8'), ciPath, scripts, 'verify:ci', [
+    ...e2e.engines.keys(),
+  ]),
+);
 
 // verify is the pre-push gate: no Playwright suite and no network audit. The browser libraries ship
 // bundled from devDependencies, so the full audit is this webapp's real runtime audit and gates both

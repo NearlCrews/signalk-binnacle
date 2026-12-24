@@ -88,8 +88,8 @@ For substantial changes, run the full gate before claiming done:
 `npm run verify`
 
 The git hooks enforce the same split after `npm run hooks`: pre-commit runs `verify:commit` and
-pre-push runs `verify`. CI runs `verify:ci`, which adds the Playwright suite. Run
-`npm run verify:browser` before pushing when the app shell, layout, instruments, chart lifecycle, or
+pre-push runs `verify`. CI runs `verify:ci`, which adds the Playwright suite, split over machines.
+Run `npm run verify:browser` before pushing when the app shell, layout, instruments, chart lifecycle, or
 browser behavior is touched. The preview server may require approval to bind localhost in sandboxed
 Codex sessions. On the development Pi, run at most two heavy commands at once and never two browser
 suites at once.
