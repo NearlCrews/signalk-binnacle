@@ -14,11 +14,7 @@ import {
 } from './personal-note-contract';
 
 export type PersonalNotesCapability =
-  | 'unknown'
-  | 'read-write'
-  | 'read-only-v1'
-  | 'unavailable'
-  | 'error';
+  'unknown' | 'read-write' | 'read-only-v1' | 'unavailable' | 'error';
 
 // Retained as an alias so the notes call sites keep reading in their own vocabulary; the shape and
 // the status mapping are the shared resource-write ones.

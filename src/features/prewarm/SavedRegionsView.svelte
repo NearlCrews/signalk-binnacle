@@ -115,9 +115,7 @@ function chartList(region: SavedRegionDto): string {
       }}
       key={(region) => region.id}
     >
-      {#snippet card(
-        region,
-      )}
+      {#snippet card(region)}
         {@const live = regionStatus[region.id]}
         {@const savedBytes =
           region.status === 'downloading' && live ? live.bytes : region.cachedBytes}

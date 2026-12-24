@@ -16,9 +16,7 @@ import type { RadarTarget } from './radar-types';
 // distinct from 'error' so the controller can stop polling a radar that will never answer instead
 // of retrying it every cadence.
 export type RadarTargetsOutcome =
-  | { kind: 'ok'; targets: RadarTarget[] }
-  | { kind: 'unsupported' }
-  | { kind: 'error' };
+  { kind: 'ok'; targets: RadarTarget[] } | { kind: 'unsupported' } | { kind: 'error' };
 
 // The statuses that mean the endpoint will never serve targets for this radar: the Signal K server
 // answers 501 for a provider without getTargets and 404 for an unknown radar or an older server

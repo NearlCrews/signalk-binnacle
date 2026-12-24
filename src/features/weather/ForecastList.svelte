@@ -90,10 +90,7 @@ function windRangeText(day: DayOutlook): string {
 }
 </script>
 
-{#snippet waveSpan(
-  label: string,
-  heightM: number | undefined,
-)}
+{#snippet waveSpan(label: string, heightM: number | undefined)}
   <span
     >{label} <b class="num">{formatLengthOr(heightM, units.profile)}</b>
     {heightM === undefined ? '' : lengthUnit(units.profile)}</span

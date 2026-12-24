@@ -103,6 +103,7 @@ export function createSeascapeVectorOverlay(source: SeascapeVectorSource): Seasc
       ensureSource(ctx.map, VECTOR_SOURCE_ID, {
         type: 'vector',
         tiles: [...source.tiles],
+        minzoom: source.minzoom,
         maxzoom: source.maxzoom,
         attribution: source.attribution,
       });
@@ -155,6 +156,7 @@ export function createSeascapeVectorOverlay(source: SeascapeVectorSource): Seasc
       ensureSource(ctx.map, VECTOR_SOURCE_ID, {
         type: 'vector',
         tiles: [...source.tiles],
+        minzoom: source.minzoom,
         maxzoom: source.maxzoom,
         attribution: source.attribution,
       });

@@ -22,14 +22,7 @@ export type InstrumentTrendDisplayKind =
   | 'count';
 
 export type InstrumentTrendCategory =
-  | 'navigation'
-  | 'wind'
-  | 'depth'
-  | 'weather'
-  | 'electrical'
-  | 'propulsion'
-  | 'tanks'
-  | 'cabin';
+  'navigation' | 'wind' | 'depth' | 'weather' | 'electrical' | 'propulsion' | 'tanks' | 'cabin';
 
 export interface InstrumentTrendCandidate {
   path: string;

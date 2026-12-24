@@ -8,9 +8,7 @@ import type { RadarStatus } from './radar-types';
 // transmits. Connection grace (connecting, waiting) stays quiet: reconnect blips are routine, and
 // a genuinely interrupted stream grades stale on its own.
 export type RadarHelmHealth =
-  | { state: 'quiet' }
-  | { state: 'stale' }
-  | { state: 'failed'; reason: 'stream' | 'renderer' };
+  { state: 'quiet' } | { state: 'stale' } | { state: 'failed'; reason: 'stream' | 'renderer' };
 
 const QUIET: RadarHelmHealth = { state: 'quiet' };
 

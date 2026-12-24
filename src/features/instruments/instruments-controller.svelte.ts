@@ -18,13 +18,7 @@ import {
 } from './instance-discovery';
 
 type InstrumentHistoryStatus =
-  | 'idle'
-  | 'checking'
-  | 'scanning'
-  | 'complete'
-  | 'partial'
-  | 'unavailable'
-  | 'failed';
+  'idle' | 'checking' | 'scanning' | 'complete' | 'partial' | 'unavailable' | 'failed';
 
 import {
   ALL_CATALOG_PATHS,

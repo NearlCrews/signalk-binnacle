@@ -280,11 +280,7 @@ const listHasActions = $derived(
 );
 </script>
 
-{#snippet offSwitch(
-  alarm: SwitchableAlarm,
-  name: string,
-  consequence: string,
-)}
+{#snippet offSwitch(alarm: SwitchableAlarm, name: string, consequence: string)}
   {#if switches}
     {#if switches.isOff(alarm)}
       <p class="muted-note sev-warning icon-note" role="status">

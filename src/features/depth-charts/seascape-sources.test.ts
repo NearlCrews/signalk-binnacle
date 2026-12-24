@@ -3,7 +3,7 @@ import { requireCatalogSource } from '$shared/map';
 import { SEASCAPE_DEM_SOURCES, SEASCAPE_GROUP, SEASCAPE_VECTOR_SOURCES } from './seascape-sources';
 
 // toEqual rather than toMatchObject: these shapes are narrow and fully owned, so a full compare
-// also catches a field hardcoded later, and it holds the vector descriptor to the four fields its
+// also catches a field hardcoded later, and it holds the vector descriptor to the five fields its
 // overlay actually reads rather than letting an unused tileSize ride along.
 describe('Seascape source descriptors', () => {
   it('maps the DEM source from the catalog, as webp terrarium tiles', () => {
@@ -14,6 +14,7 @@ describe('Seascape source descriptors', () => {
       id: 'seascape-dem',
       tiles: [catalog.upstream.urlTemplate],
       tileSize: catalog.tileSize,
+      minzoom: catalog.minzoom,
       maxzoom: catalog.maxzoom,
       attribution: catalog.attribution,
     });
@@ -27,6 +28,7 @@ describe('Seascape source descriptors', () => {
     expect(vector).toEqual({
       id: 'seascape-vector',
       tiles: [catalog.upstream.urlTemplate],
+      minzoom: catalog.minzoom,
       maxzoom: catalog.maxzoom,
       attribution: catalog.attribution,
     });

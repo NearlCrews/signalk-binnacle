@@ -70,8 +70,7 @@ interface ControlSnapshot {
 }
 
 type QueuedPayload =
-  | { kind: 'scalar'; value: ControlWrite }
-  | { kind: 'structured'; value: RadarStructuredValue };
+  { kind: 'scalar'; value: ControlWrite } | { kind: 'structured'; value: RadarStructuredValue };
 
 interface QueuedControlWrite {
   payload: QueuedPayload;

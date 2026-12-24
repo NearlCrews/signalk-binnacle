@@ -16,13 +16,7 @@ import {
 
 // The stream connection state, distinct from the radar's own operational status (off/standby/transmit).
 export type RadarConnectionStatus =
-  | 'idle'
-  | 'paused'
-  | 'connecting'
-  | 'waiting'
-  | 'live'
-  | 'stale'
-  | 'error';
+  'idle' | 'paused' | 'connecting' | 'waiting' | 'live' | 'stale' | 'error';
 export type RadarRendererStatus = 'idle' | 'ready' | 'blocked' | 'context-lost' | 'error';
 
 // Identity-stable so the everyday no-radar read never dirties the collision assessment's derived.

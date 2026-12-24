@@ -43,6 +43,7 @@ function demSourceSpec(source: SeascapeDemSource): RasterDEMSourceSpecification 
     tiles: [...source.tiles],
     tileSize: source.tileSize,
     attribution: source.attribution,
+    minzoom: source.minzoom,
     maxzoom: source.maxzoom,
   };
 }

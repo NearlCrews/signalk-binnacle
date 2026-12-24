@@ -2,8 +2,7 @@
 // text. A read error is reported distinctly from a cancel so a caller can tell the navigator "could
 // not read that file" instead of silently doing nothing, which matters for flaky USB media on a boat.
 export type PickedTextResult =
-  | { ok: true; text: string }
-  | { ok: false; reason: 'cancel' | 'read-error' | 'too-large' };
+  { ok: true; text: string } | { ok: false; reason: 'cancel' | 'read-error' | 'too-large' };
 
 const CANCEL: PickedTextResult = { ok: false, reason: 'cancel' };
 

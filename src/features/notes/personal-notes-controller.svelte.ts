@@ -11,8 +11,7 @@ import {
 } from './personal-notes-client';
 
 export type PersonalNoteEditorState =
-  | { kind: 'add'; position: LatLon }
-  | { kind: 'edit'; note: NoteSelection };
+  { kind: 'add'; position: LatLon } | { kind: 'edit'; note: NoteSelection };
 
 export interface PersonalNotesControllerDeps {
   origin: string;

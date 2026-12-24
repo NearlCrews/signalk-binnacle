@@ -12,8 +12,7 @@ export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 export type PersistedValidator<T> = (value: unknown) => value is T;
 
 export type PersistedDecodeResult<T> =
-  | { state: 'valid' | 'migrated'; value: T }
-  | { state: 'invalid' };
+  { state: 'valid' | 'migrated'; value: T } | { state: 'invalid' };
 
 // A codec owns the trust boundary between untyped storage JSON and production state. `migrated`
 // means the decoded value is safe but should be written back in the current shape.

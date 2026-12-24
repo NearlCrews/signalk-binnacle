@@ -38,9 +38,7 @@ export interface CompanionReport {
 // started (v1 notifications do not persist across a restart). A transport or server failure is
 // 'unavailable' so retained reports are not mistaken for a plugin that vanished.
 export type CompanionReportsResult =
-  | { state: 'ok'; reports: CompanionReport[] }
-  | { state: 'absent' }
-  | { state: 'unavailable' };
+  { state: 'ok'; reports: CompanionReport[] } | { state: 'absent' } | { state: 'unavailable' };
 
 export interface RunAnalyzerAck {
   kind:

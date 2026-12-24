@@ -572,11 +572,7 @@ onDestroy(() => {
         {#if readout}
           <!-- The tapped point's conditions as data cells, so each value keeps its unit and wraps as a
                whole cell, on the status bar's column module and value size. -->
-          {#snippet cell(
-            label: string,
-            value: string,
-            unit: string,
-          )}
+          {#snippet cell(label: string, value: string, unit: string)}
             <span class="data-cell">
               <span class="data-cell-label">{label}</span>
               <span class="data-cell-value"><b class="num">{value}</b> <span>{unit}</span></span>

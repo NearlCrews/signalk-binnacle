@@ -197,9 +197,7 @@ const forecastContext = $derived(routeForecastContext(weatherGrid, weatherStatus
   >
   <span class="field-row-unit"></span>
 </label>
-{#snippet legBody(
-  leg: (typeof workingLegs)[number],
-)}
+{#snippet legBody(leg: (typeof workingLegs)[number])}
   {@const seconds = etaSeconds(leg.cumulativeMeters, planSpeedMps)}
   {@const forecast = legForecasts[leg.fromIndex]}
   <span class="leg-line">

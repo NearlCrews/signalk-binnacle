@@ -317,9 +317,7 @@ $effect(() => {
     key={(row) => row.id}
     isActive={(row) => row.id === selectedId}
   >
-    {#snippet card(
-      row,
-    )}
+    {#snippet card(row)}
       {@const waypoint = row.waypoint}
       {@const distance = metersOrNmParts(row.distanceMeters, units.mode)}
       <div class="card-head">

@@ -9,6 +9,7 @@ import { createSeascapeVectorOverlay } from './seascape-vector-overlay';
 const SOURCE: SeascapeVectorSource = {
   id: 'seascape-vector',
   tiles: ['https://tiles.example.test/vector/{z}/{x}/{y}.pbf'],
+  minzoom: 2,
   maxzoom: 9,
   attribution: 'test attribution',
 };
@@ -36,16 +37,20 @@ describe('createSeascapeVectorOverlay', () => {
     expect(drying.group).toBeUndefined();
   });
 
-  it("declares the source's zoom ceiling on the map, so a catalog correction reaches MapLibre", async () => {
-    // seascape-sources.test.ts proves the module reads maxzoom from the catalog; this proves the
-    // overlay then hands it on. Either link alone lets a corrected ceiling vanish silently.
-    const map = createFakeMap();
-    const { drying } = createSeascapeVectorOverlay(SEASCAPE_VECTOR_SOURCES[0]);
-    await drying.add(ctx(map));
-    const expected = chartSourceById('seascape-vector')?.maxzoom;
+  it("declares the source's zoom range on the map, so a catalog correction reaches MapLibre", async () => {
+    // seascape-sources.test.ts proves the module reads minzoom and maxzoom from the catalog; this
+    // proves both overlays then hand them on. Either link alone lets a corrected bound vanish
+    // silently.
+    const catalog = chartSourceById('seascape-vector');
     // Pinned so a missing catalog entry cannot make undefined match undefined and pass vacuously.
-    expect(expected).toBeTypeOf('number');
-    expect(declaredSource(map, 'seascape-vector').maxzoom).toBe(expected);
+    expect(catalog?.minzoom).toBeTypeOf('number');
+    expect(catalog?.maxzoom).toBeTypeOf('number');
+    for (const overlay of Object.values(createSeascapeVectorOverlay(SEASCAPE_VECTOR_SOURCES[0]))) {
+      const map = createFakeMap();
+      await overlay.add(ctx(map));
+      expect(declaredSource(map, 'seascape-vector').minzoom).toBe(catalog?.minzoom);
+      expect(declaredSource(map, 'seascape-vector').maxzoom).toBe(catalog?.maxzoom);
+    }
   });
 
   it('both rows share one vector source, created once', async () => {

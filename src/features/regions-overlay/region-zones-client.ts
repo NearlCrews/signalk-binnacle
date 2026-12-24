@@ -37,9 +37,7 @@ export interface RegionZone {
 }
 
 export type RegionZonesFetchResult =
-  | { state: 'ok'; regions: RegionZone[] }
-  | { state: 'unavailable' }
-  | { state: 'error' };
+  { state: 'ok'; regions: RegionZone[] } | { state: 'unavailable' } | { state: 'error' };
 
 // Whether a zone's wording marks it as an anchoring prohibition, which gets the warning paint on
 // the chart. Substring checks over the lowercased text: "no anchor" covers "no anchoring" and

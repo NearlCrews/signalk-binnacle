@@ -1,11 +1,5 @@
 export type PersistenceScope =
-  | 'profile'
-  | 'device'
-  | 'server-resource'
-  | 'safety'
-  | 'credential'
-  | 'cache'
-  | 'draft';
+  'profile' | 'device' | 'server-resource' | 'safety' | 'credential' | 'cache' | 'draft';
 
 interface StorageKeyDefinition {
   key: `binnacle:${string}`;

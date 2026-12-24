@@ -6,11 +6,7 @@ import type { Serwist } from '@serwist/window';
 // the service worker API (plain http), 'untrusted-certificate' when registration was refused over
 // the server certificate, 'failed' on any other registration error.
 export type PwaStatus =
-  | 'pending'
-  | 'insecure-context'
-  | 'active'
-  | 'untrusted-certificate'
-  | 'failed';
+  'pending' | 'insecure-context' | 'active' | 'untrusted-certificate' | 'failed';
 
 export interface PwaController {
   update: () => void;

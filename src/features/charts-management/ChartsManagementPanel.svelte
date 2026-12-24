@@ -85,11 +85,7 @@ function saveOverride(chart: ManagedChart, field: 'name' | 'description', value:
 }
 </script>
 
-{#snippet saveIndicator(
-  key: string,
-  errorMessage: string,
-  onRetry: () => void,
-)}
+{#snippet saveIndicator(key: string, errorMessage: string, onRetry: () => void)}
   {#if saveStates[key] === 'saving'}
     <p class="muted-note" role="status">Saving…</p>
   {:else if saveStates[key] === 'saved'}

@@ -156,10 +156,7 @@ const focused = $derived(controller.focusedId !== undefined);
         <ErrorBoundary>
           <charts.default {controller} {units} {theme} />
 
-          {#snippet fallback(
-            _error,
-            reset,
-          )}
+          {#snippet fallback(_error, reset)}
             <div class="chart-error" role="alert">
               <p class="muted-note">Trend charts stopped unexpectedly.</p>
               <button type="button" class="btn" onclick={reset} aria-label="Retry trend charts">

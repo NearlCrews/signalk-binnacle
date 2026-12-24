@@ -1,5 +1,6 @@
 {
   "extends": ["@tsconfig/svelte/tsconfig.json", "./tsconfig.base.json", "./tsconfig.paths.json"],
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "types": ["svelte", "vite/client"],

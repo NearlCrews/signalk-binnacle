@@ -244,9 +244,7 @@ function discardActiveDraft(): void {
      control beneath, so sliders and selects line up in a single column rather than at ragged offsets.
      A read-only control (diagnostics, info) renders as a value readout, never an inert widget. The
      visible name is associated with the control via aria-labelledby across all widget kinds. -->
-{#snippet control(
-  def: ControlDefinition,
-)}
+{#snippet control(def: ControlDefinition)}
   {@const kind = widgetKind(def)}
   {@const labelId = controlLabelId(def)}
   {@const value = store.controlValues[def.id]}

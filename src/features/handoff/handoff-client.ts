@@ -28,8 +28,7 @@ function pointerSegment(value: string): string {
 }
 
 export type HandoffLoadResult =
-  | { state: 'ok'; snapshots: HandoffSnapshot[] }
-  | { state: 'unavailable' };
+  { state: 'ok'; snapshots: HandoffSnapshot[] } | { state: 'unavailable' };
 
 export interface HandoffClient {
   load(): Promise<HandoffLoadResult>;

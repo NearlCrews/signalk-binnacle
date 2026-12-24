@@ -11,6 +11,7 @@ const SOURCE: SeascapeDemSource = {
   id: 'seascape-dem',
   tiles: ['https://tiles.example.test/dem/{z}/{x}/{y}.webp'],
   tileSize: 512,
+  minzoom: 0,
   maxzoom: 9,
   attribution: 'test attribution',
 };
@@ -39,16 +40,19 @@ describe('createSeascapeDemOverlay', () => {
     expect(hillshade.group).toEqual({ id: 'seascape', title: 'Seascape bathymetry' });
   });
 
-  it("declares the source's zoom ceiling on the map, so a catalog correction reaches MapLibre", async () => {
-    // seascape-sources.test.ts proves the module reads maxzoom from the catalog; this proves the
-    // overlay then hands it on. Either link alone lets a corrected ceiling vanish silently.
+  it("declares the source's zoom range on the map, so a catalog correction reaches MapLibre", async () => {
+    // seascape-sources.test.ts proves the module reads minzoom and maxzoom from the catalog; this
+    // proves the overlay then hands them on. Either link alone lets a corrected bound vanish
+    // silently.
     const map = createFakeMap();
     const { depthShading } = createSeascapeDemOverlay(SEASCAPE_DEM_SOURCES[0]);
     await depthShading.add(ctx(map));
-    const expected = chartSourceById('seascape-dem')?.maxzoom;
+    const catalog = chartSourceById('seascape-dem');
     // Pinned so a missing catalog entry cannot make undefined match undefined and pass vacuously.
-    expect(expected).toBeTypeOf('number');
-    expect(declaredSource(map, 'seascape-dem').maxzoom).toBe(expected);
+    expect(catalog?.minzoom).toBeTypeOf('number');
+    expect(catalog?.maxzoom).toBeTypeOf('number');
+    expect(declaredSource(map, 'seascape-dem').minzoom).toBe(catalog?.minzoom);
+    expect(declaredSource(map, 'seascape-dem').maxzoom).toBe(catalog?.maxzoom);
   });
 
   it('both rows share one raster-dem source, created once', async () => {

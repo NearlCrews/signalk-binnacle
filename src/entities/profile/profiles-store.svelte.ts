@@ -45,13 +45,7 @@ export interface AsyncProfileAdapter {
 }
 
 export type ProfileSyncState =
-  | 'local'
-  | 'waiting'
-  | 'syncing'
-  | 'synced'
-  | 'conflict'
-  | 'capacity-conflict'
-  | 'error';
+  'local' | 'waiting' | 'syncing' | 'synced' | 'conflict' | 'capacity-conflict' | 'error';
 
 export interface ProfileSyncResult {
   ok: boolean;

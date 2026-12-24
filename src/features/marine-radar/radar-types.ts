@@ -14,13 +14,7 @@ export function statusFromPower(value: unknown): RadarStatus | undefined {
     : undefined;
 }
 export type RadarAvailability =
-  | 'idle'
-  | 'probing'
-  | 'available'
-  | 'absent'
-  | 'auth-required'
-  | 'unreachable'
-  | 'invalid';
+  'idle' | 'probing' | 'available' | 'absent' | 'auth-required' | 'unreachable' | 'invalid';
 
 // The pending-set key for an in-flight transmit/standby write. Shared by the controller (which marks
 // it pending on setPower) and the store (which skips it in reconcile), so the optimistic-write guard

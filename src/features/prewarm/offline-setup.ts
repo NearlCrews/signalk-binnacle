@@ -1,6 +1,2 @@
 export type OfflineSetupState =
-  | 'checking'
-  | 'absent'
-  | 'access-refused'
-  | 'unreachable'
-  | 'chart-loading';
+  'checking' | 'absent' | 'access-refused' | 'unreachable' | 'chart-loading';

@@ -12,11 +12,7 @@ import type { ChartOrientationMode } from '$shared/settings';
 export const ORIENTATION_MIN_SOG_MPS = 0.5;
 
 export type OrientationFallback =
-  | 'no-heading'
-  | 'stale-heading'
-  | 'no-cog'
-  | 'stale-cog'
-  | 'low-speed';
+  'no-heading' | 'stale-heading' | 'no-cog' | 'stale-cog' | 'low-speed';
 
 export interface OrientationInputs {
   mode: ChartOrientationMode;

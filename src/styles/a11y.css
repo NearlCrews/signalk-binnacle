@@ -9,7 +9,7 @@
 /* Night-red dims the ring color while retaining the full 2px geometry needed on a wet,
    glare-lit screen. */
 :root[data-theme="night-red"]
-:where(a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+  :where(a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
   outline-width: 2px;
   outline-color: var(--text);
 }

@@ -84,8 +84,7 @@ export interface LayerManagerOptions {
 }
 
 type LayerRegistrationResult =
-  | { id: string; status: 'registered' }
-  | { id: string; status: 'failed'; error: unknown };
+  { id: string; status: 'registered' } | { id: string; status: 'failed'; error: unknown };
 
 interface ActiveRegistration {
   module: OverlayModule;

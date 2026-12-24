@@ -65,14 +65,7 @@ export interface TileReading {
 }
 
 type TileCategory =
-  | 'navigation'
-  | 'wind'
-  | 'depth'
-  | 'weather'
-  | 'electrical'
-  | 'propulsion'
-  | 'tanks'
-  | 'cabin';
+  'navigation' | 'wind' | 'depth' | 'weather' | 'electrical' | 'propulsion' | 'tanks' | 'cabin';
 
 export interface TileDef {
   id: string;

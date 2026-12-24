@@ -10,6 +10,7 @@ export const SEASCAPE_GROUP: ChartGroup = { id: 'seascape', title: 'Seascape bat
 export interface SeascapeVectorSource {
   id: string;
   tiles: string[];
+  readonly minzoom: number;
   maxzoom: number;
   attribution: string;
 }
@@ -32,6 +33,7 @@ export interface SeascapeDemSource extends SeascapeVectorSource {
 const seascapeSource = (source: XyzCatalogSource): SeascapeVectorSource => ({
   id: source.id,
   tiles: [source.upstream.urlTemplate],
+  minzoom: source.minzoom,
   maxzoom: source.maxzoom,
   attribution: source.attribution,
 });

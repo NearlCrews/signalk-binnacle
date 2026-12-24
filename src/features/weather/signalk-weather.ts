@@ -108,8 +108,7 @@ export interface WeatherProvider {
 }
 
 export type EndpointOutcome<T> =
-  | { status: 'success'; value: T }
-  | { status: 'empty' | 'failure' | 'unsupported' };
+  { status: 'success'; value: T } | { status: 'empty' | 'failure' | 'unsupported' };
 export type EndpointStatus = EndpointOutcome<never>['status'];
 
 type Fetch = typeof fetch;

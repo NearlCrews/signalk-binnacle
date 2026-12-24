@@ -246,9 +246,7 @@ $effect(() => {
 
     <!-- The readouts are data cells on the strip's equal columns; a leg's distance and bearing share
          one double cell, each with its unit in its own slot. -->
-    {#snippet distance(
-      meters: number | undefined,
-    )}
+    {#snippet distance(meters: number | undefined)}
       {@const parts = metersOrNmParts(meters, units.mode)}
       <b class="num">{parts.value}</b> <span>{parts.unit}</span>
     {/snippet}
