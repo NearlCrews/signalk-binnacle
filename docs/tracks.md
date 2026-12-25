@@ -165,29 +165,3 @@ segment is drawable. Record another connected point, or use the earlier trail on
   route mutation is pending, or write access is unavailable.
 - **Recording has no new points:** confirm that `navigation.position` is present and fresh. Stale or
   malformed fixes are deliberately ignored.
-
-## Architecture
-
-- `src/entities/track/recorder.svelte.ts`: fix validation, thinning, gap detection, statistics, and
-  ordered persistence.
-- `src/shared/storage/track-store.ts`: IndexedDB log and observable in-memory degradation.
-- `src/features/tracks/`: panel, saved-resource controller, Signal K client, and GeoJSON export.
-- `src/features/track-layer/`: active and saved overlays, simplification, and gap-safe route conversion.
-- `src/app/App.svelte`: service construction, fresh-fix feed, and auth-triggered resource refresh.
-
-The saved-track controller uses latest-result-wins refreshes and one mutation at a time. Successful
-writes update local state before reloading the collection, so a slow or failed follow-up read cannot
-erase an accepted save. The recorder serializes local appends, clears, and prefix rewrites to prevent
-IndexedDB completion order from resurrecting discarded points or dropping a post-save tail.
-Replacing the stored recording uses one IndexedDB transaction, so an interrupted replacement cannot
-leave a partially rewritten track. A storage failure retains the working in-memory recording and
-reports memory-only persistence.
-Device-data erasure remains blocked until the recorder has checked IndexedDB, so a slow startup read
-cannot reveal an unsaved track only after its storage has already been deleted.
-
-## Verification
-
-Run `npm run verify:browser`. Unit coverage includes recorder corruption and races, persistence
-degradation, atomic replacement, resource parsing, optimistic controller state, portable export names,
-retained save names, cancellation focus, passage debrief calculations, and gap-safe route conversion.
-Browser coverage includes saved-resource loading without a live stream and narrow-screen panel layout.

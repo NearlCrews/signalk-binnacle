@@ -119,22 +119,3 @@ not require the plugin for standard waypoint behavior.
 The symbol picker supports arrow keys, Home, End, and typing to find a symbol. Escape closes the
 picker and restores focus to its trigger. On narrow screens or with enlarged text, the dialog body
 and symbol choices scroll while Save and Cancel remain available.
-
-## Implementation and verification
-
-- `src/entities/waypoint/waypoint-geojson.ts` owns resource validation and conversion.
-- `src/entities/waypoint/waypoints-store.svelte.ts` owns reactive collection state and optimistic
-  upsert and remove operations.
-- `src/features/waypoints/waypoints-client.ts` owns v2 and v1 reads and v2 writes.
-- `src/features/waypoints/waypoint-controller.svelte.ts` owns loading, dialogs, serialization, and
-  refresh generations.
-- `src/features/waypoints/waypoint-rows.ts` builds the searchable, sortable panel rows on the shared
-  `src/shared/nav/nav-rows.ts` core.
-- `src/features/waypoints/WaypointsPanel.svelte` and `WaypointDialog.svelte` own the helm interaction.
-- `src/features/waypoints/waypoint-overlay.ts` renders the shared collection.
-
-Unit coverage verifies resource conversion, validation limits, stale refresh rejection, retained
-dialogs, serialized writes, optimistic state, load copy, access gating, search matching, sort order and
-tie-breaking, selected-card visibility, cancellation focus, and the render and ingestion cap notices.
-Browser coverage includes HTTP-only loading, narrow and enlarged-text dialog layouts, symbol-picker
-keyboard access, and the navigation confirmation boundary.

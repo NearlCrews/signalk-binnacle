@@ -75,8 +75,7 @@ source, and surrounding traffic before relying on it.
   provider, chart catalog, or saved-area coverage invalidate the previous check. Provider readiness
   stays a separate readout. Failed settings writes retain the selected values with an error and
   offer a targeted retry without claiming the server accepted the change.
-  See the [Offline charts guide](offline-charts.md) and the Offline charts section in the
-  [README](../README.md#offline-charts-chart-locker-and-ssl-optional).
+  See the [Offline charts guide](offline-charts.md).
 
 ## Navigate
 
@@ -297,7 +296,7 @@ source, and surrounding traffic before relying on it.
   read-only over the forecast with their named waypoints; they are not offered as a weather layer,
   cannot be edited there, and never imply the forecast was routed along the path. Background weather
   warnings can request data with the vessel's fresh coordinates while Forecast is closed. See the
-  [privacy disclosure](../README.md#network-privacy) for external provider requests.
+  [privacy disclosure](profiles.md#network-privacy) for external provider requests.
 - **Tides and currents** independently selects tide-height and tidal-current stations. Automatic mode is the
   session default, prefers signalk-tides for tide height, and uses NOAA CO-OPS as the US-waters
   fallback and current source. Up to eight NOAA stations of each kind are listed within the supported

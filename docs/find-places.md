@@ -135,29 +135,3 @@ of waiting for a fresh-cache interval. A token change invalidates session caches
 This is not a substitute for erasing persisted browser data on a shared device: use the
 [Profiles device privacy controls](profiles.md#device-privacy) before handing the device to someone
 else.
-
-## Implementation map
-
-- `src/features/notes/notes-client.ts` validates and normalizes resource entries.
-- `src/features/notes/notes-source.ts` owns viewport cache, persistence, single-flight loading, and
-  retry cooldown.
-- `src/features/notes/notes-detail.ts` owns validated detail loading and the session detail cache.
-- `src/features/notes/NoteDetailPanel.svelte` owns detail freshness, retained-data recovery, and
-  confirmed navigation.
-- `src/features/notes/notes-overlay.ts` renders markers and reports the current viewport state.
-- `src/features/notes/personal-note-contract.ts` owns field bounds and the strict ownership marker.
-- `src/features/notes/personal-notes-client.ts` probes write capability and performs v2 mutations.
-- `src/features/notes/personal-notes-controller.svelte.ts` owns editor, access, mutation, and
-  confirmed-refresh behavior.
-- `src/entities/poi/personal-notes-store.svelte.ts` holds the bounded session-only confirmed-write
-  bridge.
-- `src/features/poi-search/poi-search-rows.ts` owns search, distance, bearing, and stable sorting.
-- `src/features/poi-search/PoiSearchPanel.svelte` owns the accessible list interaction and copy.
-
-Focused tests cover parsing, unknown hazard flags, bounds, cache corruption and failure, provider and
-connectivity changes, detail freshness and retry, token invalidation, ownership, v1 and v2 capability
-states, mutation failures, accepted-write synchronization, search normalization, stable sorting, row
-limits, and hover and selection wiring. The Playwright suite covers a provider-backed menu flow, a
-layer initially saved as hidden, metadata search, the
-direct visibility toggle, selection, personal-note create, edit, move, and delete, refresh failure,
-the zoom-limit message, narrow-screen overflow, and phone detail navigation.

@@ -98,24 +98,3 @@ status announcements, and Delete names the selected point for assistive technolo
 Measure is session-only. Starting fresh, selecting **Done**, or reloading clears every point. It does
 not write to Signal K, IndexedDB, or local storage. Moving or deleting a point changes only this
 temporary advisory measurement.
-
-## Implementation and verification
-
-- `src/entities/measure/measure.svelte.ts` owns validation, stable point identity, selection, move
-  preview, inverse operation history, derived legs, and totals.
-- `src/features/measure/measure-overlay.ts` builds antimeridian-safe per-leg geometry, collision-managed
-  distance labels, the total label, selection styling, the 44 px hit layer, and drag cleanup.
-- `src/features/measure/MeasureStrip.svelte` owns guidance, adjacent-leg readouts, keyboard-equivalent
-  editing, shared coordinate fields, Undo, confirmed Clear, Done, and nested Escape behavior.
-- `src/widgets/chart-canvas/ChartCanvas.svelte` resolves vertex hits before chart additions, gives
-  Measure one result per click, and applies the tool cursor as soon as MapLibre creates its canvas
-  without waiting for the base style to load.
-- `src/features/routing/route-controller.svelte.ts` and `src/app/App.svelte` enforce route exclusion at
-  both tool entry points.
-
-Unit coverage verifies operation Undo, invalid and duplicate edits, point limits, selection, drag
-commit and cancellation, pan restoration, antimeridian geometry and label midpoints, collision
-settings, theming, unit changes, opacity, and cleanup. The Playwright flow covers a 44 px chart
-selection target, pointer dragging, delete and Undo, keyboard chart-center movement, nested Escape,
-coordinate entry, menu retention, route exclusion in both directions, cursor restoration, and a
-320 px layout.

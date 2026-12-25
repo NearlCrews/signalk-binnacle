@@ -177,6 +177,35 @@ disclose the requested area, and automatic weather-warning checks can send the v
 with Weather closed. **Review network privacy** opens the explanation in Help. Closing a
 panel or removing local data does not disable the server's plugins or their external requests.
 
+## Network privacy
+
+Binnacle gets boat data from your Signal K server and loads its vector base map from OpenFreeMap when
+the chart opens. When their chart or overlay layers are visible, the browser can also request tiles
+from OpenSeaMap, NASA GIBS, Open Waters Seascape, GEBCO, EMODnet, and NOAA services for ENC,
+BlueTopo, marine protected areas, and seabed infrastructure. The maritime-jurisdiction and UNESCO
+site overlays request VLIZ Marine Regions.
+
+Weather forecasts and optional layers can contact Open-Meteo and RainViewer. Opening tides
+can contact NOAA CO-OPS for automatic fallback, tidal-current predictions, or a manually selected
+station. These services can observe your public network address and the requested tile, map area, or
+forecast coordinates. Cached results remain usable when a provider is unavailable.
+
+Weather warnings also run in the background whenever Binnacle has a fresh vessel position, even
+with the Weather panel and weather layers closed. The watch queries the detected Signal K weather
+provider and can fall back to NOAA's `api.weather.gov` point alerts. That fallback sends the vessel's
+latitude and longitude rounded to four decimal places, normally about every ten minutes, with
+additional requests after area or provider changes and retries after failures. Closing panels does
+not stop this check, and there is currently no in-app opt-out. Blocking external requests through
+your browser or network policy prevents this disclosure but also removes external warning coverage
+and can make other online charts, weather, and tide features unavailable.
+
+User-added URL charts are fetched by the browser. Binnacle rejects URLs with embedded usernames or
+passwords, removes URL fragments, redacts every query value in displays and errors, and keeps every
+query-bearing URL on this device unless you explicitly choose to share the complete URL with the
+Signal K server. Chart detail can repair a moved or expired URL, refresh archive metadata, and change
+that sharing choice without losing the chart's id or layer settings. Use HTTPS for Signal K so device
+credentials and boat data are encrypted on the local network.
+
 ## Adding a setting
 
 Classify a new production localStorage key in

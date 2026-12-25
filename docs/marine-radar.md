@@ -203,34 +203,3 @@ write unchanged, so all area fields arrive together. Binnacle does not call a Ma
 Every radar echo, Doppler accent, trail, sweep, ring, label, area fill, and area line has zero green
 and blue in night-red. Special returns and radar areas remain distinguishable through red intensity,
 alpha, line weight, and dash patterns, never through a blue or green pixel.
-
-## Verification
-
-Focused tests cover Radar API parsing, bounded geometry, relative and cross-origin URLs, token handling,
-protobuf decoding, spoke integration, pending-frame state, buffer recycling, serialized control
-writes, whole-entry rollback, control-delta merging, stream resync on reconciled power changes,
-backoff-owned reconnects, live permission changes, provider removal, heading math, WebGL setup,
-theme tables, range geometry, vector overlays, and synthetic radar frames. The Playwright smoke suite
-verifies both the unavailable Radar menu path on a stock server and a provider-backed discovery,
-control hydration, identity, status, transmit confirmation, guarded radar switching and menu
-dismissal, direct overlay-settings transition from a collapsed disclosure, slider path, 320 px area
-forms, no-transmit confirmation, and exact zone, sector, and rectangle bulk-control payloads. Focused
-coverage also pins complete zone-tap pairing, bounded provider angles, capped tessellation,
-frame-owned heading and range, pure-red area colors, delegated marker gating, stale-input failure
-reporting, retained drafts after failed saves, cancellation focus, external editor cleanup, and
-persistent footer behavior while a phone panel body is collapsed.
-
-Native zone and stationary rectangle SI round trips were verified against the Mayara 3.7.0 built-in
-emulator. The checks include fresh values with omitted enabled state, capability bounds, signed and
-fractional rectangle coordinates, both zone angles and distances, and the returned enabled state. The
-sector shape and sibling-field request are matched to Mayara 3.7.0's authoritative native capability,
-server, and control UI contract. The generic Mayara emulator does not expose a no-transmit sector.
-These are provider-emulator and provider-source evidence, not a claim that every radar model or actual
-radar hardware has been tested.
-
-For provider development, use the current Mayara emulator or a captured binary fixture and run:
-
-```bash
-npx vitest run src/features/marine-radar
-npm run verify:browser
-```

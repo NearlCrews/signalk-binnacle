@@ -29,7 +29,7 @@ serves, and any implementation ideas you have.
 ## Pull requests
 
 1. Fork the repository and create a feature branch from `main`.
-2. Follow the [Development section of the README](../README.md#development)
+2. Follow the [development guide](../docs/development.md)
    for setup, build, and test commands. `npm install` provides the repository-local tools; install
    the browser binaries with `npx playwright install chromium webkit` before browser tests.
 3. Run `npm run hooks` once so the git hooks run `npm run verify:commit` before each commit and
