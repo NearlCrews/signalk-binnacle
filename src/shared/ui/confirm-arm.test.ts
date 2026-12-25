@@ -21,6 +21,16 @@ describe('ConfirmArm', () => {
     expect(arm.tap()).toBe(false);
   });
 
+  it('cannot confirm after a suspended clock or a backward time jump', () => {
+    const arm = new ConfirmArm();
+    arm.tap();
+    vi.setSystemTime(Date.now() + 5_000);
+    expect(arm.tap()).toBe(false);
+    vi.setSystemTime(Date.now() - 2_000);
+    expect(arm.tap()).toBe(false);
+    expect(arm.tap()).toBe(true);
+  });
+
   it('disarm cancels the pending window', () => {
     const arm = new ConfirmArm();
     arm.tap();

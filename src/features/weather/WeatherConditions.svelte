@@ -103,6 +103,7 @@ let forecastStatus = $state<'success' | 'empty' | 'failure' | 'unsupported'>('em
 // A sequence guard so a slow earlier load cannot overwrite a newer one.
 let seq = 0;
 let warningSeq = 0;
+let warningsPending = $state(false);
 let loadKey = '';
 let warningsAttemptedAt = 0;
 let conditionsAttemptedAt = 0;
@@ -189,6 +190,7 @@ function refreshConditions(): void {
 function clearForRequest(requestKey: string): void {
   seq += 1;
   warningSeq += 1;
+  warningsPending = false;
   activeRequestKey = requestKey;
   obsData = undefined;
   seriesData = undefined;
@@ -210,6 +212,7 @@ function clear(): void {
   warnings = [];
   warningAvailability = 'unavailable';
   warningsFetchedAt = undefined;
+  warningsPending = false;
   activeRequestKey = '';
   loadKey = '';
   conditionsPending = false;
@@ -223,6 +226,7 @@ function clear(): void {
 async function loadProvider(provider: string, lat: number, lon: number): Promise<void> {
   const mine = ++seq;
   const warningMine = ++warningSeq;
+  warningsPending = false;
   conditionsAttemptedAt = Date.now();
   warningsAttemptedAt = conditionsAttemptedAt;
   conditionsPending = true;
@@ -294,6 +298,7 @@ async function refreshWarnings(
   requestKey: string,
 ): Promise<void> {
   const mine = ++warningSeq;
+  warningsPending = true;
   warningsAttemptedAt = Date.now();
   try {
     const point = await pointLoader.loadWarnings(origin, provider, lat, lon, token);
@@ -305,7 +310,14 @@ async function refreshWarnings(
   } catch {
     if (mine !== warningSeq || requestKey !== activeRequestKey) return;
     warningAvailability = warnings.length > 0 ? 'stale' : 'unavailable';
+  } finally {
+    if (mine === warningSeq) warningsPending = false;
   }
+}
+
+function retryWarnings(): void {
+  if (conditionsPending || warningsPending || !parsedPos || !activeRequestKey) return;
+  void refreshWarnings(effectiveProviderId, parsedPos[0], parsedPos[1], activeRequestKey);
 }
 
 // The time the conditions answer for: the scrubbed forecast time once a grid exists, otherwise now.
@@ -420,6 +432,8 @@ const untilLabel = (endTime: string): string => formatDayClock(Date.parse(endTim
           refresh failed.
         </p>
       {/if}
+    {:else if (loading || warningsPending) && warningAvailability === 'unavailable'}
+      <p class="muted-note" role="status">Checking weather warnings…</p>
     {:else if !effectiveProviderId}
       <!-- Silence must be labeled: an empty list would read as "no warnings active" when the free
            point-alert source simply has no coverage here. -->
@@ -442,6 +456,21 @@ const untilLabel = (endTime: string): string => formatDayClock(Date.parse(endTim
           ? ` · checked ${warningsAgeMinutes} min ago`
           : ''}.
       </p>
+    {/if}
+
+    {#if !loadError &&
+      !loading &&
+      (warningAvailability === 'stale' ||
+        (effectiveProviderId && warningAvailability === 'unavailable'))}
+      <button
+        type="button"
+        class="btn btn-ghost"
+        disabled={warningsPending}
+        aria-label="Retry weather warnings"
+        onclick={retryWarnings}
+      >
+        Retry
+      </button>
     {/if}
 
     {#if current}

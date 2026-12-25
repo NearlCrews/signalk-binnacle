@@ -2,6 +2,7 @@ import {
   type HandoffFact,
   type HandoffRecord,
   type HandoffSnapshot,
+  isHandoffSnapshot,
   MAX_HANDOFF_FACTS,
   MAX_HANDOFF_NOTE_LENGTH,
   MAX_HANDOFF_SNAPSHOTS,
@@ -70,10 +71,11 @@ export function createHandoffController(deps: HandoffDeps): HandoffController {
   });
 
   async function refresh(): Promise<void> {
+    if (disposed) return;
     const generation = ++loadGeneration;
     const acceptedWrites = new Map<string, HandoffSnapshot>();
     writesDuringLoad = acceptedWrites;
-    loadState = loadState === 'idle' ? 'loading' : loadState;
+    loadState = 'loading';
     const result = await deps.client().load();
     if (disposed || generation !== loadGeneration) return;
     writesDuringLoad = undefined;
@@ -142,6 +144,10 @@ export function createHandoffController(deps: HandoffDeps): HandoffController {
       note: note.trim().slice(0, MAX_HANDOFF_NOTE_LENGTH),
       facts: deps.collectFacts().slice(0, MAX_HANDOFF_FACTS),
     };
+    if (!isHandoffSnapshot(snapshot)) {
+      error = 'Could not save this snapshot. Check the note and vessel data for invalid text.';
+      return false;
+    }
     const previous = deps.drafts.value;
     deps.drafts.set([...previous, snapshot]);
     if (deps.drafts.lastWriteFailed) {

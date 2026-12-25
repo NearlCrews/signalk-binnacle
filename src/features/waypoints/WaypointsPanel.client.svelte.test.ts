@@ -20,9 +20,15 @@ const waypoints: Waypoint[] = [
 
 const mounted: Array<() => void> = [];
 
-function mountPanel(auth: Partial<AuthController> = { writeBlocked: false }, selectedId?: string) {
+function mountPanel(
+  auth: Partial<AuthController> = { writeBlocked: false },
+  selectedId?: string,
+  pendingNavigation = false,
+) {
+  let routeBusy = $state(pendingNavigation);
   const target = document.createElement('div');
   const onGoTo = vi.fn();
+  let marks = $state.raw(waypoints);
   const onDelete = vi.fn();
   document.body.append(target);
   let component!: ReturnType<typeof mount>;
@@ -31,13 +37,18 @@ function mountPanel(auth: Partial<AuthController> = { writeBlocked: false }, sel
       target,
       props: {
         auth: auth as unknown as AuthController,
-        waypoints,
+        get waypoints() {
+          return marks;
+        },
         selectedId,
         vessel: fakeVesselFix(undefined) as unknown as OwnVessel,
         units: { mode: 'metric' } as UnitsStore,
         loadState: 'ready',
         busy: false,
-        routeBusy: false,
+        armNavigateId: pendingNavigation ? selectedId : undefined,
+        get routeBusy() {
+          return routeBusy;
+        },
         onRetry: vi.fn(),
         onLocate: vi.fn(),
         onGoTo,
@@ -57,6 +68,14 @@ function mountPanel(auth: Partial<AuthController> = { writeBlocked: false }, sel
     target,
     onGoTo,
     onDelete,
+    finishCourseWrite: () => {
+      routeBusy = false;
+      flushSync();
+    },
+    update: (next: Waypoint[]) => {
+      marks = next;
+      flushSync();
+    },
     click: (label: string): void => {
       const button = [...target.querySelectorAll<HTMLButtonElement>('button')].find(
         (candidate) =>
@@ -109,6 +128,40 @@ describe('WaypointsPanel search', () => {
     search.focus();
     await tick();
     expect(document.activeElement).toBe(search);
+  });
+
+  it('waits for an in-flight course command before offering navigation to a saved mark', () => {
+    const panel = mountPanel({ writeBlocked: false }, 'a', true);
+    expect(panel.target.textContent).not.toContain('Start navigation to Harbor Marina?');
+    panel.finishCourseWrite();
+    expect(panel.target.textContent).toContain('Start navigation to Harbor Marina?');
+    expect(panel.onGoTo).not.toHaveBeenCalled();
+  });
+
+  it('rechecks the destination after a same-id replacement', () => {
+    const panel = mountPanel();
+    panel.type('harbor');
+    panel.click('Navigate to waypoint');
+    expect(panel.target.textContent).toContain('Start navigation to Harbor Marina?');
+    const moved = { ...waypoints[0], position: { latitude: 41, longitude: -87 } };
+    panel.update([moved]);
+    expect(panel.target.textContent).not.toContain('Start navigation to Harbor Marina?');
+    expect(panel.onGoTo).not.toHaveBeenCalled();
+    panel.click('Navigate to waypoint');
+    panel.click('Start navigation');
+    expect(panel.onGoTo).toHaveBeenCalledWith(moved);
+  });
+
+  it('keeps one confirmation at a time, including pinned search results', () => {
+    const panel = mountPanel({ writeBlocked: false }, 'a');
+    panel.type('cove');
+    panel.click('Delete waypoint');
+    expect(panel.target.textContent).toContain('Delete this waypoint?');
+    panel.click('Navigate to waypoint');
+    expect(panel.target.textContent).not.toContain('Delete this waypoint?');
+    expect(panel.target.textContent).toContain('Start navigation to Quiet Cove?');
+    panel.click('Delete waypoint');
+    expect(panel.target.textContent).not.toContain('Start navigation to Quiet Cove?');
   });
 
   it('names a search-excluded selected waypoint without claiming the result cap excluded it', () => {

@@ -65,6 +65,26 @@ describe('HandoffPanel', () => {
   it('explains the device-only degrade instead of hiding it', () => {
     const html = renderPanel({ loadState: 'unavailable' });
     expect(html).toContain('snapshots stay on this device and sync when it returns');
+    expect(html).toContain('Retry loading shared snapshots');
+    expect(html).not.toContain('No snapshots yet');
+  });
+
+  it('offers manual refresh, distinguishes stale data, and flags future clocks', () => {
+    expect(renderPanel()).toContain('Refresh snapshots');
+    const records = [
+      {
+        id: 'a',
+        createdAt: Date.now() + 120_000,
+        note: 'Check depths',
+        facts: [],
+        sync: 'shared' as const,
+      },
+    ];
+    const failed = renderPanel({ loadState: 'unavailable', records });
+    expect(failed).toContain('Saved snapshots remain below');
+    expect(failed).toContain('Future time, check clocks');
+    expect(failed).toContain('Check depths');
+    expect(renderPanel({ loadState: 'loading', records })).toContain('Refreshing shared snapshots');
   });
 
   it('shows queue capacity and a recoverable full state without silently removing records', () => {

@@ -104,8 +104,13 @@ const radiusText = $derived(watching ? formatLengthOr(anchor.radiusMeters, mode,
 // sounding as the depth the boat is lying in.
 const depth = $derived(vessel.anchorDepth);
 const depthText = $derived(formatLengthOr(depth.stale ? undefined : depth.meters, depthIn, 1));
-const captureTitle = $derived(
-  `Set the radius to the current distance plus a ${formatLengthOr(CAPTURE_MARGIN_M, mode, 0)} ${unit} margin`,
+const captureHintId = $props.id();
+const captureHint = $derived(
+  !watching
+    ? 'Drop the anchor to measure the current swing.'
+    : distance == null
+      ? 'A fresh GPS fix is needed to measure the current swing.'
+      : `Set the radius to the current distance plus a ${formatLengthOr(CAPTURE_MARGIN_M, mode, 0)} ${unit} margin.`,
 );
 
 const MODE_STATUS: Record<AnchorMode, string> = {
@@ -167,6 +172,7 @@ const positionConflict = $derived(
 
 function editPosition(): void {
   if (!anchor.position || !watching || busy || serverWritesBlocked) return;
+  raiseContext = undefined;
   positionDraft = { ...anchor.position };
   positionBaseline = positionContext;
   positionFailed = false;
@@ -318,7 +324,7 @@ const tideFailure = $derived(tides?.failure('tide'));
     <dd><span class="num">{radiusText}</span><span class="unit">{unit}</span></dd>
     {#if depth.source}
       <dt title={DEPTH_SOURCE_TITLES[depth.source]}>Depth ({DEPTH_SOURCE_LABELS[depth.source]})</dt>
-      <dd><span class="num">{depthText}</span><span class="unit">{unit}</span></dd>
+      <dd><span class="num">{depthText}</span><span class="unit">{depthUnit}</span></dd>
     {/if}
   </dl>
   {#if depth.source === undefined && vessel.safetyDepth.source === 'keel'}
@@ -342,12 +348,13 @@ const tideFailure = $derived(tides?.failure('tide'));
     type="button"
     class="btn btn-ghost"
     disabled={busy || serverWritesBlocked || !watching || distance == null}
-    title={captureTitle}
+    aria-describedby={captureHintId}
     onclick={captureFromDistance}
   >
     <Crosshair size={16} aria-hidden="true" />
     Set radius to current swing
   </button>
+  <p id={captureHintId} class="muted-note muted-note--xs">{captureHint}</p>
   <Disclosure label="Suggest a radius from the rode">
     <p class="muted-note muted-note--xs">
       Horizontal swing from the rode and depth, plus the boat length and a
@@ -402,7 +409,7 @@ const tideFailure = $derived(tides?.failure('tide'));
       </p>
     {/if}
     {#if rodeSuggestion.state === 'rode-short'}
-      <p class="control-error">
+      <p class="control-error" role="alert">
         The rode paid out does not reach past the depth: the anchor is hanging straight down, not
         set on the bottom.
       </p>
@@ -451,6 +458,7 @@ const tideFailure = $derived(tides?.failure('tide'));
           bind:this={raiseTrigger}
           disabled={busy || serverWritesBlocked}
           onclick={() => {
+            positionArmed = false;
             raiseContext = watchContext;
           }}
         >
@@ -478,9 +486,11 @@ const tideFailure = $derived(tides?.failure('tide'));
     </p>
   {/if}
   {#if watching}
-    <p class="muted-note">
-      Drag the anchor marker on the chart or enter its position to correct the drop point.
-    </p>
+    {#if !serverWritesBlocked}
+      <p class="muted-note">
+        Drag the anchor marker on the chart or enter its position to correct the drop point.
+      </p>
+    {/if}
     {#if onSetPosition && anchor.position}
       {#if positionDraft}
         <section class="panel-section" aria-label="Anchor position">
@@ -529,7 +539,10 @@ const tideFailure = $derived(tides?.failure('tide'));
                 class="btn"
                 disabled={busy || positionSaving || serverWritesBlocked || positionConflict}
                 bind:this={positionTrigger}
-                onclick={() => (positionArmed = true)}
+                onclick={() => {
+                  raiseContext = undefined;
+                  positionArmed = true;
+                }}
               >
                 {positionSaving
                   ? 'Saving…'

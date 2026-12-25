@@ -53,9 +53,16 @@ describe('handoff composer', () => {
     flushSync();
     await vi.waitFor(() => expect(document.activeElement).toBe(button('Discard note')));
     expect(controller.draft).toBe('Traffic approaching from the east');
+    button('Discard note')?.click();
+    flushSync();
+    controller.draft += '\nWatch for fishing boats.';
+    flushSync();
+    expect(target.textContent).not.toContain('Discard this handoff note?');
     button('Take handoff snapshot')?.click();
     flushSync();
     expect(controller.draft).toBe('');
-    expect(controller.records[0]?.note).toBe('Traffic approaching from the east');
+    expect(controller.records[0]?.note).toBe(
+      'Traffic approaching from the east\nWatch for fishing boats.',
+    );
   });
 });

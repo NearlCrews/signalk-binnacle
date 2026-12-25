@@ -2,7 +2,13 @@
 import { onDestroy } from 'svelte';
 import type { MobStore } from '$entities/mob';
 import type { UnitsStore } from '$entities/units';
-import { formatBearingOr, formatClockTime, metersOrNmParts } from '$shared/lib';
+import {
+  formatBearingOr,
+  formatClockTime,
+  formatLatitude,
+  formatLongitude,
+  metersOrNmParts,
+} from '$shared/lib';
 import { ArmedButton, ConfirmArm } from '$shared/ui';
 import { formatElapsed } from './mob-format';
 
@@ -32,10 +38,11 @@ const cancelArm = new ConfirmArm();
 // Steer replaces the active course in one navigation command a coupled autopilot may follow, so
 // it arms the same way: the first tap explains, only the second commits.
 const steerArm = new ConfirmArm();
-onDestroy(() => {
+function disarmActions(): void {
   cancelArm.disarm();
   steerArm.disarm();
-});
+}
+onDestroy(disarmActions);
 
 let armedMobContext: string | undefined;
 let armedSteerContext: string | undefined;
@@ -45,23 +52,18 @@ const mobContext = $derived(mob.actionContext ?? JSON.stringify([mob.position, m
 const steerContext = $derived(JSON.stringify([mobContext, activeCourseContext, activeCourse]));
 
 function tapCancel(): void {
+  steerArm.disarm();
   if (armedMobContext !== mobContext) cancelArm.disarm();
   armedMobContext = mobContext;
   if (cancelArm.tap()) onCancel();
 }
 
 function tapSteer(): void {
+  cancelArm.disarm();
   if (armedSteerContext !== steerContext || !mob.position) steerArm.disarm();
   if (!mob.position) return;
   armedSteerContext = steerContext;
   if (steerArm.tap()) onSteer();
-}
-
-function disarmSteerOnEscape(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && steerArm.armed) {
-    event.stopPropagation();
-    steerArm.disarm();
-  }
 }
 
 // A steer armed against a position that has since been lost, or against a navigation state that
@@ -97,12 +99,18 @@ const steerWarning = $derived(
           tone="alarm"
           disabled={!mob.position}
           onclick={tapSteer}
-          onkeydown={disarmSteerOnEscape}
         />
         {#if mob.acknowledged}
           <span class="note ack-tag">Acknowledged</span>
         {:else}
-          <button type="button" class="btn btn-pill btn-strip" onclick={() => mob.acknowledge()}>
+          <button
+            type="button"
+            class="btn btn-pill btn-strip"
+            onclick={() => {
+              disarmActions();
+              mob.acknowledge();
+            }}
+          >
             Acknowledge
           </button>
         {/if}
@@ -147,10 +155,29 @@ const steerWarning = $derived(
         </div>
       {/if}
     </div>
+    {#if mob.position}
+      <div class="row">
+        <span class="note">MOB position</span>
+        <span class="num">{formatLatitude(mob.position.latitude)}</span>
+        <span class="num">{formatLongitude(mob.position.longitude)}</span>
+      </div>
+    {:else}
+      <div class="row">
+        <span class="note" role="status"
+          >No MOB position. Steering to the mark is unavailable.</span
+        >
+      </div>
+    {/if}
     {#if steerArm.armed}
       <!-- Polite, not assertive: the armed explanation must not restart the MOB announcement. -->
       <div class="row">
         <span class="alert-note" role="status">{steerWarning}</span>
+      </div>
+    {:else if cancelArm.armed}
+      <div class="row">
+        <span class="alert-note" role="status"
+          >Cancel requests an alarm clear across the boat. It does not stop navigation.</span
+        >
       </div>
     {/if}
     {#if publishWarning}

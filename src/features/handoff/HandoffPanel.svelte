@@ -2,7 +2,7 @@
 import { onDestroy, onMount } from 'svelte';
 import { MAX_HANDOFF_NOTE_LENGTH } from '$entities/handoff';
 import { Clock, formatClockTime, formatMonthDay, MINUTE_MS } from '$shared/lib';
-import { InlineConfirm, restoreFocusAfterCancel, SlideOver } from '$shared/ui';
+import { InlineConfirm, LoadNote, restoreFocusAfterCancel, SlideOver } from '$shared/ui';
 import type { HandoffController } from './handoff-controller.svelte';
 
 interface Props {
@@ -16,6 +16,11 @@ const { controller, onClose, onBack }: Props = $props();
 let discardArmed = $state(false);
 let discardTrigger = $state<HTMLButtonElement>();
 
+$effect(() => {
+  void controller.draft;
+  discardArmed = false;
+});
+
 // A coarse minute tick keeps the snapshot ages honest during a long-open panel.
 const clock = new Clock(MINUTE_MS);
 onDestroy(() => clock.dispose());
@@ -28,7 +33,8 @@ function takeSnapshot(): void {
 }
 
 function ageText(createdAt: number): string {
-  const minutes = Math.max(0, Math.round((clock.now - createdAt) / MINUTE_MS));
+  if (createdAt - clock.now > MINUTE_MS) return 'Future time, check clocks';
+  const minutes = Math.max(0, Math.floor((clock.now - createdAt) / MINUTE_MS));
   if (minutes < 1) return 'just now';
   if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.floor(minutes / 60);
@@ -80,6 +86,7 @@ const SYNC_LABELS = {
       {#if discardArmed}
         <InlineConfirm
           question="Discard this handoff note?"
+          confirmLabel="Discard note"
           onCancel={() => {
             discardArmed = false;
             void restoreFocusAfterCancel(() => discardTrigger);
@@ -130,18 +137,32 @@ const SYNC_LABELS = {
         syncing finishes.
       </p>
     {/if}
-    {#if controller.loadState === 'loading' && controller.records.length === 0}
-      <p class="muted-note" role="status">Loading shared snapshots…</p>
-    {:else if controller.loadState === 'unavailable'}
-      <p class="muted-note" role="status">
-        The server's shared store is unavailable, so snapshots stay on this device and sync when it
-        returns.
-      </p>
-    {/if}
-    {#if controller.records.length === 0 && controller.loadState !== 'loading'}
-      <p class="muted-note">No snapshots yet.</p>
+    {#if controller.loadState === 'unavailable'}
+      <LoadNote
+        state="error"
+        message={controller.records.length
+          ? 'Could not refresh shared snapshots. Saved snapshots remain below. New snapshots stay on this device and sync when the server returns.'
+          : 'The shared store is unavailable. New snapshots stay on this device and sync when it returns.'}
+        onRetry={() => void controller.refresh()}
+        retryName="shared snapshots"
+      />
+    {:else if controller.loadState === 'loading' || controller.loadState === 'idle'}
+      <LoadNote
+        state="loading"
+        message={controller.records.length
+          ? 'Refreshing shared snapshots…'
+          : 'Loading shared snapshots…'}
+      />
     {:else}
-      <ul class="bare-list card-list">
+      <button type="button" class="btn btn-ghost" onclick={() => void controller.refresh()}>
+        Refresh snapshots
+      </button>
+      {#if controller.records.length === 0}
+        <p class="muted-note">No snapshots yet. Take the first snapshot above.</p>
+      {/if}
+    {/if}
+    {#if controller.records.length > 0}
+      <ul class="bare-list card-list" aria-label="Watch snapshots">
         {#each controller.records as record (record.id)}
           <li class="card-frame">
             <div class="card-head">
@@ -159,7 +180,7 @@ const SYNC_LABELS = {
             {/if}
             {#if record.facts.length > 0}
               <dl class="detail-list facts">
-                {#each record.facts as fact (fact.label)}
+                {#each record.facts as fact, index (index)}
                   <div class="item">
                     <dt>{fact.label}</dt>
                     <dd>{fact.value}</dd>
@@ -191,6 +212,7 @@ const SYNC_LABELS = {
   margin-inline-start: auto;
 }
 .snapshot-note {
+  white-space: pre-line;
   margin: 0;
   overflow-wrap: anywhere;
 }

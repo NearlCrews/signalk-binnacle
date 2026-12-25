@@ -25,7 +25,9 @@ const loginUrl = $derived(
 
 let discardArmed = $state(false);
 $effect(() => {
-  if (!controller.draft) discardArmed = false;
+  // Editing the draft retires any confirmation opened against its previous contents.
+  void controller.draft;
+  discardArmed = false;
 });
 let discardTrigger = $state<HTMLButtonElement>();
 
@@ -80,11 +82,23 @@ async function submit(): Promise<void> {
   }
 }
 
+const combinedDraft = $derived.by(() => {
+  const offer = controller.suggestion?.text;
+  if (!offer) return '';
+  return controller.draft.trim() ? `${controller.draft}\n${offer}` : offer;
+});
+
 function useSuggestion(): void {
   const offered = controller.suggestion;
-  if (!offered) return;
-  controller.draft = offered.text;
-  controller.seededText = offered.text;
+  if (!offered || combinedDraft.length > MAX_LOGBOOK_TEXT_LENGTH) return;
+  if (controller.draft.trim()) {
+    controller.draft = combinedDraft;
+    controller.seededText = '';
+    controller.dismissSuggestion();
+  } else {
+    controller.draft = offered.text;
+    controller.seededText = offered.text;
+  }
 }
 
 function dismissSuggestion(): void {
@@ -131,6 +145,7 @@ const dayGroups = $derived.by<DayGroup[]>(() => {
     {#if discardArmed}
       <InlineConfirm
         question="Discard this log draft?"
+        confirmLabel="Discard draft"
         onCancel={() => {
           discardArmed = false;
           void restoreFocusAfterCancel(() => discardTrigger);
@@ -244,12 +259,27 @@ const dayGroups = $derived.by<DayGroup[]>(() => {
           {controller.busy ? 'Logging…' : offerInComposer ? 'Log it' : 'Add entry'}
         </button>
         {#if controller.suggestion && !offerInComposer}
-          <button type="button" class="btn" onclick={useSuggestion}>Use suggestion</button>
+          <button
+            type="button"
+            class="btn"
+            onclick={useSuggestion}
+            disabled={combinedDraft.length > MAX_LOGBOOK_TEXT_LENGTH}
+          >
+            {controller.draft.trim() ? 'Append suggestion' : 'Use suggestion'}
+          </button>
         {/if}
         {#if controller.suggestion}
           <button type="button" class="btn btn-ghost" onclick={dismissSuggestion}>Dismiss</button>
         {/if}
       </div>
+      {#if controller.suggestion &&
+        !offerInComposer &&
+        combinedDraft.length > MAX_LOGBOOK_TEXT_LENGTH}
+        <p class="muted-note" role="status">
+          Shorten the draft by {combinedDraft.length - MAX_LOGBOOK_TEXT_LENGTH} characters to append
+          the suggestion.
+        </p>
+      {/if}
       <p class="muted-note muted-note--xs">
         Position, heading, speed, wind, and barometer are added by the server when the entry is
         logged.
@@ -258,22 +288,27 @@ const dayGroups = $derived.by<DayGroup[]>(() => {
 
     <section class="panel-section" aria-label="Recent entries">
       <h3 class="caps-label">Recent entries</h3>
-      <button
-        type="button"
-        class="btn btn-ghost"
-        disabled={controller.refreshing}
-        onclick={() => void controller.refresh()}
-      >
-        {controller.refreshing ? 'Refreshing entries…' : 'Refresh entries'}
-      </button>
+      {#if controller.loadState !== 'error'}
+        <button
+          type="button"
+          class="btn btn-ghost"
+          disabled={controller.refreshing}
+          onclick={() => void controller.refresh()}
+        >
+          {controller.refreshing ? 'Refreshing entries…' : 'Refresh entries'}
+        </button>
+      {/if}
       {#if controller.lastCheckedMs !== undefined}
         <p class="muted-note">
           Last checked {formatMonthDay(controller.lastCheckedMs)}
           {formatDayClock(controller.lastCheckedMs, { zone: true })}.
         </p>
       {/if}
-      {#if controller.loadState === 'loading'}
-        <p class="muted-note" role="status">Loading recent entries…</p>
+      {#if controller.loadState === 'loading' ||
+        (controller.loadState === 'error' && controller.refreshing)}
+        <p class="muted-note" role="status">
+          {controller.entries.length ? 'Refreshing entries…' : 'Loading recent entries…'}
+        </p>
       {:else if controller.loadState === 'error'}
         <LoadNote
           state="error"
@@ -288,15 +323,17 @@ const dayGroups = $derived.by<DayGroup[]>(() => {
         {#each dayGroups as group (group.key)}
           <h4 class="caps-label">{group.label}</h4>
           <ul class="bare-list entry-list">
-            {#each group.entries as entry (entry.datetime)}
+            {#each group.entries as entry, index (index)}
               <li class="entry">
                 <span class="num when">{formatClockTime(entry.timeMs)}</span>
                 {#if entry.text}
                   <span class="entry-text">{entry.text}</span>
-                {:else}
+                {:else if entry.origin === 'auto'}
                   <span class="entry-text auto-entry">
                     Automatic entry: position and conditions recorded.
                   </span>
+                {:else}
+                  <span class="entry-text auto-entry">No entry text available.</span>
                 {/if}
                 {#if entry.category && entry.category !== 'navigation'}
                   <span class="caps-label category">{entry.category}</span>
@@ -335,6 +372,7 @@ const dayGroups = $derived.by<DayGroup[]>(() => {
 }
 .entry {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-2);
   font-size: var(--text-sm);
@@ -344,13 +382,15 @@ const dayGroups = $derived.by<DayGroup[]>(() => {
   color: var(--text-muted);
 }
 .entry-text {
+  flex: 1 1 10ch;
+  white-space: pre-line;
   overflow-wrap: anywhere;
 }
 .auto-entry {
   color: var(--text-muted);
 }
 .category {
-  flex-shrink: 0;
+  overflow-wrap: anywhere;
   margin-inline-start: auto;
   color: var(--text-muted);
 }

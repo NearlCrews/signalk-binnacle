@@ -131,8 +131,14 @@ describe('RegionsController', () => {
     controller.armedDelete.arm('saved');
     controller.ttlDays = 90;
     const clearing = controller.clearScrollCache();
+    expect(controller.clearing).toBe(true);
+    controller.requestClear();
+    expect(controller.confirmingClear).toBe(false);
+    await controller.clearScrollCache();
+    expect(api.clearScrollCache).toHaveBeenCalledOnce();
     admin = false;
     controller.syncClient();
+    expect(controller.clearing).toBe(false);
     pending.resolve({ freedBytes: 1, freedRows: 1 });
     await clearing;
     expect(controller.clearNote).toBeNull();

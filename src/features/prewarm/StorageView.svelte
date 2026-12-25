@@ -28,6 +28,7 @@ interface Props {
   writerState: LatestWriterState;
   adminAccess: boolean;
   confirmingClear: boolean;
+  clearing?: boolean;
   clearNote: string | null;
   chartLabel: (id: string) => string;
   onCommitTtl: (days: number) => void;
@@ -52,6 +53,7 @@ const {
   writerState,
   adminAccess,
   confirmingClear,
+  clearing = false,
   clearNote,
   chartLabel,
   onCommitTtl,
@@ -171,16 +173,16 @@ function cancelClear(): void {
       <button
         type="button"
         class="btn btn-danger"
-        disabled={!adminAccess}
+        disabled={!adminAccess || clearing}
         bind:this={clearTrigger}
         onclick={onRequestClear}
       >
         <Trash2 size={16} aria-hidden="true" />
-        Clear recently viewed
+        {clearing ? 'Clearing…' : 'Clear recently viewed'}
       </button>
     </div>
   {/if}
   {#if clearNote !== null}
-    <p class="muted-note">{clearNote}</p>
+    <p class="muted-note" role="status">{clearNote}</p>
   {/if}
 </section>

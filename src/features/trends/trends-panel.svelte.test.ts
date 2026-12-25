@@ -90,6 +90,10 @@ describe('Trends UI', () => {
         },
       }).body.replaceAll(/\s+/g, ' ');
       expect(body).toContain(historyState === 'partial' ? 'Retry history' : 'Refresh history');
+      if (historyState === 'partial') {
+        expect(body).toContain('aria-label="Retry history"');
+        expect(body).toMatch(/>\s*Retry\s*<\/button>/);
+      }
       expect(body).toContain('History last checked');
       expect(body).toContain('Refreshes every minute while this panel is visible');
     },

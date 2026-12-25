@@ -159,6 +159,7 @@ function cancelDraft(): void {
       <TextField
         variant="stacked"
         type="url"
+        focusOnOpen
         label="From a PMTiles URL"
         value={url}
         placeholder="https://.../chart.pmtiles"

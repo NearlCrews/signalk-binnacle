@@ -31,6 +31,9 @@ function mountPanel(options: {
   connectionPhase?: ConnectionPhase;
   noOwnPosition?: boolean;
 }) {
+  const vessel = $state(
+    fakeVesselFix(options.noOwnPosition ? undefined : { latitude: 42, longitude: -83 }),
+  );
   const store = new SignalKStore();
   store.applyFrame(frame(options.targets));
   const aisTargets = new AisTargets(store);
@@ -46,9 +49,7 @@ function mountPanel(options: {
       props: {
         aisTargets,
         clock: { now: Date.now() },
-        vessel: fakeVesselFix(
-          options.noOwnPosition ? undefined : { latitude: 42, longitude: -83 },
-        ) as unknown as OwnVessel,
+        vessel: vessel as unknown as OwnVessel,
         collision: {
           assessment: { contacts: options.contacts ?? [], worst: 'clear', unassessed: [] },
         } as unknown as CollisionAssessment,
@@ -72,7 +73,7 @@ function mountPanel(options: {
     if (!found) throw new Error(`no button labeled ${text}`);
     return found;
   };
-  return { store, target, onSelect, onLocate, onClose, button };
+  return { vessel, store, target, onSelect, onLocate, onClose, button };
 }
 
 afterEach(() => {
@@ -213,7 +214,7 @@ describe('AisListPanel interactions', () => {
     expect(panel.onClose).not.toHaveBeenCalled();
   });
 
-  it('leaves the distance sort in place through a lost fix, which orders by name meanwhile', () => {
+  it('shows the active name sort during GPS loss and restores the preferred distance sort', () => {
     const panel = mountPanel({
       noOwnPosition: true,
       targets: {
@@ -228,13 +229,18 @@ describe('AisListPanel interactions', () => {
       },
     });
 
-    expect(panel.button('Distance').getAttribute('aria-pressed')).toBe('true');
+    expect(panel.button('Distance').getAttribute('aria-pressed')).toBe('false');
+    expect(panel.button('Name').getAttribute('aria-pressed')).toBe('true');
     expect(panel.button('Distance').disabled).toBe(true);
     const names = [...panel.target.querySelectorAll('.nav-name')].map((node) =>
       node.textContent?.trim(),
     );
     expect(names).toEqual(['ALPHA', 'ZULU']);
     expect(panel.target.textContent?.replace(/\s+/g, ' ')).toContain('ordered by name');
+    Object.assign(panel.vessel, fakeVesselFix({ latitude: 42, longitude: -83 }));
+    flushSync();
+    expect(panel.button('Distance').getAttribute('aria-pressed')).toBe('true');
+    expect(panel.target.querySelector('.nav-name')?.textContent?.trim()).toBe('ZULU');
   });
 
   it('labels a dropped stream above a populated list', () => {

@@ -1,6 +1,6 @@
 <script lang="ts">
 import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-import { onDestroy } from 'svelte';
+import { onDestroy, untrack } from 'svelte';
 import { formatBounds } from '$shared/geo';
 import {
   AccessRecoveryNote,
@@ -55,6 +55,7 @@ onDestroy(() => overrideController.dispose());
 
 async function loadCharts(manual = false): Promise<void> {
   const generation = ++loadGeneration;
+  const mergeEdits = untrack(overrideController.protectEdits);
   if (manual) refreshing = true;
   loadError = null;
   try {
@@ -66,7 +67,7 @@ async function loadCharts(manual = false): Promise<void> {
           ? 'Could not load installed charts. Check the connection and access.'
           : 'Could not refresh installed charts. Showing the last accepted list; file health may have changed.';
     } else {
-      data = result;
+      data = { ...result, charts: result.charts.map(mergeEdits) };
     }
   } finally {
     if (generation === loadGeneration) refreshing = false;
@@ -93,7 +94,9 @@ function saveOverride(chart: ManagedChart, field: 'name' | 'description', value:
   {:else if saveStates[key] === 'error'}
     <div class="save-error" role="alert">
       <p class="alert-note">{errorMessage}</p>
-      <button type="button" class="btn btn-ghost" onclick={onRetry}>Retry</button>
+      <button type="button" class="btn btn-ghost" onclick={onRetry} disabled={!adminAccess}>
+        Retry
+      </button>
     </div>
   {/if}
 {/snippet}

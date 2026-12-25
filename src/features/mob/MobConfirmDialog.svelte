@@ -2,12 +2,14 @@
 import LifeBuoy from '@lucide/svelte/icons/life-buoy';
 import { onMount } from 'svelte';
 import type { MobMark } from '$entities/mob';
+import type { LatLon } from '$shared/geo';
 import { formatClockTime, formatLatitude, formatLongitude, vibrate } from '$shared/lib';
-import { dialog, focusOnMount } from '$shared/ui';
+import { dialog, focusOnMount, preventRepeatActivation } from '$shared/ui';
 
 interface Props {
-  // The press-time capture; undefined when there was no GPS fix at the press.
+  // A positioned alarm received during confirmation supersedes the press-time capture.
   mark: MobMark | undefined;
+  existingPosition?: LatLon;
   // Server writes are known to be blocked, so the every-station promise below must be qualified
   // before the tap, not discovered after it.
   writeBlocked?: boolean;
@@ -18,7 +20,14 @@ interface Props {
   onTimeout: () => void;
 }
 
-const { mark, writeBlocked = false, onConfirm, onCancel, onTimeout }: Props = $props();
+const {
+  mark,
+  existingPosition,
+  writeBlocked = false,
+  onConfirm,
+  onCancel,
+  onTimeout,
+}: Props = $props();
 
 // Spoken and sighted halves of the dialog render these separately, so one constant keeps the
 // screen reader and the sighted reader told the same thing.
@@ -31,10 +40,18 @@ const WRITE_BLOCKED_NOTE =
 // occluding a later alarm strip.
 const TIMEOUT_S = 15;
 let remaining = $state(TIMEOUT_S);
+let openedAt = 0;
+
+function secondsLeft(): number {
+  const elapsed = Date.now() - openedAt;
+  return elapsed < 0 ? 0 : TIMEOUT_S - Math.floor(elapsed / 1000);
+}
+
 // Start the countdown on mount, not during setup, so the timer's life matches the committed DOM.
 onMount(() => {
+  openedAt = Date.now();
   const countdown = setInterval(() => {
-    remaining -= 1;
+    remaining = secondsLeft();
     // Clear before firing so onTimeout runs exactly once: without this the interval keeps ticking
     // past zero and fires onTimeout every second until the opener happens to unmount the dialog.
     if (remaining <= 0) {
@@ -46,8 +63,12 @@ onMount(() => {
 });
 
 function confirm(): void {
+  if (secondsLeft() <= 0) {
+    onTimeout();
+    return;
+  }
   // Registration cue for a numb or gloved finger; the alarm tone follows from the trigger.
-  vibrate(200);
+  if (!existingPosition) vibrate(200);
   onConfirm();
 }
 </script>
@@ -66,39 +87,53 @@ function confirm(): void {
     <LifeBuoy size={28} aria-hidden="true" />
     <h2 id="mob-confirm-title">Man overboard</h2>
   </header>
-  <p id="mob-confirm-desc" class="desc">
-    Raises the alarm here. Other stations need a connection and server approval to receive it.
-    {#if mark?.position}
-      <span class="visually-hidden">
-        Captured {formatClockTime(mark.epochMs, { seconds: true })} at
-        {formatLatitude(mark.position.latitude)}, {formatLongitude(mark.position.longitude)}.
-      </span>
-    {:else}
-      <span class="visually-hidden">{NO_FIX_NOTE}</span>
-    {/if}
-    {#if writeBlocked}
-      <span class="visually-hidden">{WRITE_BLOCKED_NOTE}</span>
-    {/if}
-  </p>
-  {#if mark?.position}
-    <p class="fix muted-note" aria-hidden="true">
-      Captured {formatClockTime(mark.epochMs, { seconds: true })}<br>
-      <span class="num">{formatLatitude(mark.position.latitude)}</span>
-      <span class="num">{formatLongitude(mark.position.longitude)}</span>
+  {#if existingPosition}
+    <p id="mob-confirm-desc" class="desc" role="status">
+      A MOB position has arrived. The existing mark will be kept.
+      <span class="num">{formatLatitude(existingPosition.latitude)}</span>
+      <span class="num">{formatLongitude(existingPosition.longitude)}</span>
     </p>
   {:else}
-    <p class="fix muted-note no-fix" aria-hidden="true">{NO_FIX_NOTE}</p>
-  {/if}
-  {#if writeBlocked}
-    <p class="fix muted-note dialog-warn" aria-hidden="true">{WRITE_BLOCKED_NOTE}</p>
+    <p id="mob-confirm-desc" class="desc">
+      Raises the alarm here. Other stations need a connection and server approval to receive it.
+      {#if mark?.position}
+        <span class="visually-hidden">
+          Captured {formatClockTime(mark.epochMs, { seconds: true })} at
+          {formatLatitude(mark.position.latitude)}, {formatLongitude(mark.position.longitude)}.
+        </span>
+      {:else}
+        <span class="visually-hidden">{NO_FIX_NOTE}</span>
+      {/if}
+      {#if writeBlocked}
+        <span class="visually-hidden">{WRITE_BLOCKED_NOTE}</span>
+      {/if}
+    </p>
+    {#if mark?.position}
+      <p class="fix muted-note" aria-hidden="true">
+        Captured {formatClockTime(mark.epochMs, { seconds: true })}<br>
+        <span class="num">{formatLatitude(mark.position.latitude)}</span>
+        <span class="num">{formatLongitude(mark.position.longitude)}</span>
+      </p>
+    {:else}
+      <p class="fix muted-note no-fix" aria-hidden="true">{NO_FIX_NOTE}</p>
+    {/if}
+    {#if writeBlocked}
+      <p class="fix muted-note dialog-warn" aria-hidden="true">{WRITE_BLOCKED_NOTE}</p>
+    {/if}
   {/if}
   <div class="actions">
     <button type="button" class="btn" onclick={onCancel}>
       Cancel <span aria-hidden="true">({remaining}s)</span>
     </button>
-    <button type="button" class="btn confirm" use:focusOnMount onclick={confirm}>
+    <button
+      type="button"
+      class="btn confirm"
+      use:focusOnMount
+      onkeydown={preventRepeatActivation}
+      onclick={confirm}
+    >
       <LifeBuoy size={20} aria-hidden="true" />
-      Mark man overboard
+      {existingPosition ? 'Show MOB on chart' : 'Mark man overboard'}
     </button>
   </div>
 </dialog>
@@ -108,8 +143,11 @@ function confirm(): void {
   inline-size: min(22rem, calc(100dvw - 2 * var(--space-4)));
   /* The alarm border is this dialog's modifier on top of the shared .modal-card frame. */
   border: 2px solid var(--alarm);
-  /* Clips the header band to the radius. */
-  overflow: hidden;
+  /* Keep both actions reachable in landscape and with enlarged text. */
+  max-block-size: calc(100dvh - 2 * var(--space-2));
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
 }
 .head {
   display: flex;
@@ -147,6 +185,7 @@ function confirm(): void {
    dominant bottom element in the one-handed thumb zone. */
 .actions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   row-gap: var(--space-3);
   padding: var(--space-4);
 }

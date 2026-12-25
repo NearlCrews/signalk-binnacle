@@ -138,7 +138,7 @@ const historyStatusMessage = $derived(HISTORY_STATUS_MESSAGES[controller.history
       onclick={() => controller.refreshCatalog()}
     >
       <RotateCw size={16} aria-hidden="true" />
-      {controller.discovering ? 'Scanning' : 'Rescan'}
+      {controller.discovering ? 'Scanning…' : 'Rescan'}
     </button>
   </div>
   {#if historyStatusMessage}

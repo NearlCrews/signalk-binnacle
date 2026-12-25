@@ -75,6 +75,15 @@ function renderPanel(overrides: Record<string, unknown> = {}): string {
 }
 
 describe('TracksPanel', () => {
+  it('offers a manual refresh after loading and prevents overlapping requests', () => {
+    const label = 'aria-label="Refresh list of saved tracks"';
+    expect(renderPanel({ loadState: 'ready' })).toContain(label);
+    expect(renderPanel({ loadState: 'loading' })).toMatch(
+      /aria-label="Refresh list of saved tracks"[^>]*disabled/,
+    );
+    expect(renderPanel({ loadState: 'error' })).not.toContain(label);
+  });
+
   it('marks imported resources distinctly', () => {
     expect(renderPanel({ saved: [{ ...timedTrack, imported: true }] })).toContain('Imported');
     expect(renderPanel({ saved: [timedTrack] })).not.toContain('Imported');

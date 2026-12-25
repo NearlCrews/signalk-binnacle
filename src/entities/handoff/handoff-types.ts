@@ -54,7 +54,14 @@ export function isHandoffSnapshot(value: unknown): value is HandoffSnapshot {
   if (hasControlCharacters(value.id)) return false;
   if (typeof value.createdAt !== 'number' || !Number.isFinite(value.createdAt)) return false;
   if (value.createdAt <= 0) return false;
-  if (cleanShortText(value.note, MAX_HANDOFF_NOTE_LENGTH) === undefined) return false;
+  // Textareas produce LF and imported notes may have CRLF. Keep these line breaks on
+  // round-trip while retaining the single-line contract for ids and fact labels.
+  if (
+    typeof value.note !== 'string' ||
+    value.note.length > MAX_HANDOFF_NOTE_LENGTH ||
+    hasControlCharacters(value.note.replaceAll(/\r?\n/g, ''))
+  )
+    return false;
   if (!Array.isArray(value.facts) || value.facts.length > MAX_HANDOFF_FACTS) return false;
   return value.facts.every(isHandoffFact);
 }

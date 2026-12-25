@@ -79,21 +79,54 @@ describe('buildAisRows', () => {
     expect(row.tcpaSeconds).toBe(90);
   });
 
-  it('prefers the provider CPA and TCPA over the lookout values', () => {
-    const contact = {
+  it('keeps a live provider alarm together when the list still holds a past approach', () => {
+    const contact: DangerContact = {
       id: 'a',
+      position: OWN,
       severity: 'danger',
-      cpaMeters: 250,
+      source: 'provider',
+      cpaMeters: 35,
       tcpaSeconds: 90,
-    } as DangerContact;
+      receding: false,
+    };
     const [row] = buildAisRows(
-      [target({ id: 'a', cpaMeters: 300, tcpaSeconds: 120 })],
+      [target({ id: 'a', cpaMeters: 900, tcpaSeconds: -5 })],
       OWN,
       [contact],
       'range',
     );
-    expect(row.cpaMeters).toBe(300);
-    expect(row.tcpaSeconds).toBe(120);
+    expect(row).toMatchObject({
+      severity: 'danger',
+      cpaMeters: 35,
+      tcpaSeconds: 90,
+      receding: false,
+    });
+  });
+
+  it('keeps the computed pass together when only one provider field arrives', () => {
+    const contact = {
+      id: 'a',
+      severity: 'danger',
+      source: 'computed',
+      cpaMeters: 35,
+      tcpaSeconds: 90,
+    } as DangerContact;
+    const [row] = buildAisRows([target({ id: 'a', cpaMeters: 900 })], OWN, [contact], 'range');
+    expect(row).toMatchObject({ cpaMeters: 35, tcpaSeconds: 90 });
+  });
+
+  it('does not present a partial pass as assessed or a past approach as a countdown', () => {
+    const [unassessed, passed] = buildAisRows(
+      [target({ id: 'a', cpaMeters: 900 }), target({ id: 'b', cpaMeters: 35, tcpaSeconds: -5 })],
+      OWN,
+      [],
+      'name',
+      '',
+      'all',
+      [{ id: 'a', position: OWN, reason: 'own-fix-lost' }],
+    );
+    expect(unassessed.cpaMeters).toBeUndefined();
+    expect(passed.receding).toBe(true);
   });
 
   it('carries heading and navigation state through from the target', () => {

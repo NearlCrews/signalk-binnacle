@@ -104,6 +104,17 @@ describe('LogbookPanel', () => {
     expect(html).toContain('Dismiss');
   });
 
+  it('offers to append to a written draft and never labels missing manual text automatic', () => {
+    const html = renderPanel({
+      draft: 'Existing draft',
+      suggestion: { text: 'New event', offeredAt: 1 },
+      entries: [{ datetime: '2026-08-30T09:00:00Z', timeMs: 1000, text: '', origin: 'manual' }],
+    });
+    expect(html).toContain('Append suggestion');
+    expect(html).toContain('No entry text available');
+    expect(html).not.toContain('Automatic entry');
+  });
+
   it('keeps retained entries visible under a refresh failure', () => {
     const html = renderPanel({
       loadState: 'error',

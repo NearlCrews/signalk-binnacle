@@ -30,7 +30,9 @@ export function companionReportTime(timestampMs: number | undefined, nowMs: numb
         ? `${minutes} min old`
         : minutes < 1_440
           ? `${Math.floor(minutes / 60)} h old`
-          : `${Math.floor(minutes / 1_440)} days old`;
+          : minutes < 2_880
+            ? '1 day old'
+            : `${Math.floor(minutes / 1_440)} days old`;
   return `${age}; ${formatMonthDay(timestampMs)} ${formatDayClock(timestampMs, { zone: true })}`;
 }
 

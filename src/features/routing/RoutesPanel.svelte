@@ -173,7 +173,9 @@ function restoreSavedAction(id: string, action: 'start' | 'stop' | 'overflow'): 
 
 // Delete is destructive and, for the active route, also stops navigation, so it arms a confirm step
 // rather than firing on a single tap where a mis-tap on a rolling deck would lose a saved route.
-const armedDelete = new ArmedRow((id) => onDelete(id));
+const armedDelete = new ArmedRow((id) => {
+  if (!writesDisabled) onDelete(id);
+});
 let confirmingActivateId = $state<string | undefined>();
 let confirmingStopId = $state<string | undefined>();
 let actionMenuId = $state<string | undefined>();
@@ -190,7 +192,7 @@ function requestActivation(id: string): void {
 function confirmActivation(): void {
   const id = confirmingActivateId;
   confirmingActivateId = undefined;
-  if (!id || writesDisabled) return;
+  if (!id || writesDisabled || working || id === activeId) return;
   onActivate(id);
   // The Locate idiom: the chart and the new guidance strip are the point once navigation starts.
   minimize.collapse();
@@ -208,7 +210,7 @@ function requestStop(id: string): void {
 function confirmStop(): void {
   const id = confirmingStopId;
   confirmingStopId = undefined;
-  if (id && !writesDisabled) onStop();
+  if (id && id === activeId && !writesDisabled) onStop();
 }
 
 function requestDelete(id: string): void {
@@ -217,10 +219,16 @@ function requestDelete(id: string): void {
   armedDelete.arm(id);
 }
 
-// Navigation can also be stopped from the nav strip or another station while this confirm is open;
-// drop it then, so a stale question can never stop a route the boat is no longer navigating.
+// A refresh can replace the points under the same route id. An active-route change
+// also changes the effect of deleting it. Require a fresh choice in either case.
 $effect(() => {
-  if (confirmingStopId !== undefined && confirmingStopId !== activeId) confirmingStopId = undefined;
+  void routes;
+  void activeId;
+  void working?.id;
+  void writesDisabled;
+  confirmingActivateId = undefined;
+  confirmingStopId = undefined;
+  armedDelete.cancel();
 });
 
 // A failed file read must not look like a quiet cancel: surface it so the navigator knows the import
@@ -249,6 +257,15 @@ let renamingId = $state<string | undefined>();
 // chart edit mode, which needs write access, blocks Measure, and risks moving the geometry.
 let planId = $state<string | undefined>();
 let savingRename = $state(false);
+
+// A background refresh can remove the card holding a rename, menu, or plan. Retire its
+// state so refresh stays available and a later route with the same id starts closed.
+$effect(() => {
+  if (renamingId && !routes.some((route) => route.id === renamingId)) renamingId = undefined;
+  if (actionMenuId && !routes.some((route) => route.id === actionMenuId)) actionMenuId = undefined;
+  if (planId && !routes.some((route) => route.id === planId)) planId = undefined;
+});
+
 async function confirmRename(id: string, value: string): Promise<boolean> {
   if (savingRename || !onRename) return false;
   savingRename = true;
@@ -271,7 +288,15 @@ async function confirmName(value: string): Promise<boolean> {
     const ok = await onSave(resolveSaveName(value, 'Route'));
     if (ok) {
       naming = false;
-      if (savedId) requestActivation(savedId);
+      // Saving changes to the active passage already refreshes its course on the server.
+      if (
+        savedId &&
+        savedId !== activeId &&
+        !working &&
+        !writesDisabled &&
+        routes.some((route) => route.id === savedId)
+      )
+        requestActivation(savedId);
     }
     return ok;
   } finally {
@@ -318,7 +343,10 @@ function requestExit(intent: ExitIntent): void {
 }
 
 $effect(() => {
-  if (!working) exitIntent = undefined;
+  if (!working) {
+    exitIntent = undefined;
+    naming = false;
+  }
 });
 
 // Precompute each route's formatted distance once per change rather than re-walking every route's
@@ -530,6 +558,14 @@ const emptyMessage = $derived(emptyReason());
 
   <SavedList
     heading="Saved routes"
+    onRefresh={!storageMissing && (loadState === 'ready' || loadState === 'loading')
+      ? onRetry
+      : undefined}
+    refreshDisabled={busy ||
+      loadState === 'loading' ||
+      refreshing ||
+      working !== undefined ||
+      renamingId !== undefined}
     items={savedCards}
     empty={emptyMessage}
     key={({ route }) => route.id}

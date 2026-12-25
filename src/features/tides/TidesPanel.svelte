@@ -372,8 +372,8 @@ function curvePath(points: Array<{ x: number; y: number }>): string {
   </section>
 
   {#if selectionFailure('tide') || selectionFailure('current')}
-    <div class="refresh-note" role="alert">
-      <div>
+    <div class="refresh-note">
+      <div role="alert">
         {#if selectionFailure('tide')}
           <p class="alert-note">{selectionFailure('tide')}</p>
         {/if}
@@ -381,7 +381,13 @@ function curvePath(points: Array<{ x: number; y: number }>): string {
           <p class="alert-note">{selectionFailure('current')}</p>
         {/if}
       </div>
-      <button type="button" class="btn btn-ghost" onclick={() => void controller.retry()}>
+      <button
+        type="button"
+        class="btn btn-ghost"
+        aria-label="Retry loading tide and current predictions"
+        disabled={store.status === 'loading'}
+        onclick={() => void controller.retry()}
+      >
         Retry
       </button>
     </div>

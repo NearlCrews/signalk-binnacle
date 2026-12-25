@@ -56,8 +56,12 @@ failure with retained data, true empty results, memory-only persistence, missing
 server-side track storage, and pending mutations explicitly. Save, delete, route conversion, and
 retrace are disabled while their required write access or operation capacity is unavailable.
 
-Discard and delete require inline confirmation. Retrace also requires confirmation because it creates,
-saves, activates, and reverses a route. Visibility toggles and GeoJSON export remain local read actions.
+Use **Refresh list** beside **Saved tracks** to pick up changes from another station while the
+recorder continues. Refreshing a list leaves the live recording alone.
+
+Discard, delete, and retrace share one confirmation at a time. Retrace reverses the latest
+continuous segment, saves it as a route, and starts navigation. Visibility toggles and GeoJSON
+export remain local read actions.
 Cancel returns focus to the control that opened the confirmation or naming form. A failed save keeps
 the entered name and form available for retry instead of making the navigator start over.
 

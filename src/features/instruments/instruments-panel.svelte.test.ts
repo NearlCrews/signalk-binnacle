@@ -89,6 +89,14 @@ function detailBody(cell: Record<string, unknown>, reading: TileReading, now = 7
 }
 
 describe('InstrumentsPanel', () => {
+  it('offers an action to populate the empty dock', () => {
+    const { body } = render(InstrumentsPanel, {
+      props: { controller: makeController(), deps: makeDeps() },
+    });
+    expect(body).toContain('No instruments shown');
+    expect(body).toContain('Add instruments');
+  });
+
   it('does not show Normal when a detail has no current measurement or assessment', () => {
     const empty = detailBody(
       { epoch: 0, sourceTrace: [] },

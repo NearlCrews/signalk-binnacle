@@ -118,7 +118,30 @@ export function createChartOverridesController(deps: Deps) {
     void drain(id);
   }
 
+  // A list read may overlap a save. Keep only the fields whose local edits the response
+  // cannot be trusted to reflect, including failed edits awaiting a retry.
+  function protectEdits() {
+    const before = new Map(generations);
+    const initial = { ...states };
+    return (incoming: ManagedChart): ManagedChart => {
+      const override = { ...incoming.override };
+      for (const field of FIELDS) {
+        const key = stateKey(incoming.identifier, field);
+        if (
+          before.get(key) === generations.get(key) &&
+          initial[key] !== 'saving' &&
+          initial[key] !== 'error'
+        )
+          continue;
+        const local = deps.getChart(incoming.identifier)?.override[field];
+        if (local !== undefined) override[field] = local;
+      }
+      return { ...incoming, override };
+    };
+  }
+
   return {
+    protectEdits,
     save,
     retry,
     dispose(): void {

@@ -21,11 +21,20 @@ import {
   lengthUnit,
   nauticalMilesToMeters,
   PLACEHOLDER,
+  parseLocalMinute,
   speedUnit,
+  toLocalInputValue,
   type UnitsSelection,
 } from '$shared/lib';
 import { steerSide } from '$shared/nav';
-import { AnchoredMenu, ArmedButton, ConfirmArm, UnitField } from '$shared/ui';
+import {
+  AnchoredMenu,
+  ArmedButton,
+  ConfirmArm,
+  preventRepeatActivation,
+  restoreFocusAfterCancel,
+  UnitField,
+} from '$shared/ui';
 import type { RouteProgress } from './route-progress';
 
 interface Props {
@@ -72,6 +81,7 @@ let stopContext: string | undefined;
 let restartContext: string | undefined;
 
 function tapStop(): void {
+  restartArm.disarm();
   if (stopContext !== actionContext) stopArm.disarm();
   stopContext = actionContext;
   if (stopArm.tap()) onStop();
@@ -83,6 +93,9 @@ const hasCourseSettings = $derived(
     onSetTargetArrivalTime !== undefined,
 );
 let settingsOpen = $state(false);
+let settingsSurface = $state<HTMLElement>();
+let settingsHeading = $state<HTMLElement>();
+let arrivalError = $state(false);
 let settingsTrigger = $state<HTMLElement | undefined>();
 
 // Restart moves the leg origin to the boat and zeroes cross-track error for every station, so it
@@ -93,15 +106,19 @@ onDestroy(() => restartArm.disarm());
 
 function closeSettings(): void {
   restartArm.disarm();
+  arrivalError = false;
   settingsOpen = false;
+  void restoreFocusAfterCancel(() => settingsTrigger, settingsSurface);
 }
 
 function toggleSettings(): void {
+  stopArm.disarm();
   if (settingsOpen) closeSettings();
   else settingsOpen = true;
 }
 
 function tapRestart(): void {
+  stopArm.disarm();
   if (restartContext !== actionContext) restartArm.disarm();
   restartContext = actionContext;
   if (restartArm.tap()) {
@@ -120,22 +137,14 @@ $effect(() => {
 const targetArrivalLocal = $derived.by(() => {
   const iso = guidance.targetArrivalTimeIso;
   if (!iso) return '';
-  const at = new Date(iso);
-  const pad = (part: number): string => String(part).padStart(2, '0');
-  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
+  return toLocalInputValue(new Date(iso).getTime());
 });
 
 function commitTargetArrival(event: Event): void {
   const input = event.currentTarget as HTMLInputElement;
-  const entered = input.value;
-  if (!entered) {
-    onSetTargetArrivalTime?.(undefined);
-  } else {
-    // A bare datetime-local string parses in the display's local zone, which is the time the
-    // navigator meant; the client converts it to the UTC instant the server stores.
-    const when = new Date(entered);
-    if (!Number.isNaN(when.getTime())) onSetTargetArrivalTime?.(when);
-  }
+  const when = parseLocalMinute(input.value);
+  arrivalError = !input.validity.valid || (input.value !== '' && when === undefined);
+  if (!arrivalError) onSetTargetArrivalTime?.(when === undefined ? undefined : new Date(when));
   // Snap back to the effective value after the caller has its say, the UnitField contract, so a
   // refused write never leaves the field desynced from what the boat is actually using.
   void tick().then(() => {
@@ -245,12 +254,14 @@ const eta = $derived.by(() => {
             ariaLabel="Course settings"
             surfaceClass="popover-card course-pop"
             anchor={settingsTrigger}
+            bind:surfaceRef={settingsSurface}
+            onPositioned={() => settingsHeading?.focus({ preventScroll: true })}
             preferredPlacement="above"
             anchorAlign="end"
             onFocusLeft={closeSettings}
           >
             <div class="course-body">
-              <span class="caps-label">Course settings</span>
+              <h3 class="caps-label" tabindex="-1" bind:this={settingsHeading}>Course settings</h3>
               {#if onSetArrivalCircle}
                 <UnitField
                   label="Arrival radius"
@@ -280,7 +291,10 @@ const eta = $derived.by(() => {
                         type="button"
                         class="icon-btn"
                         aria-label="Clear the target arrival time"
-                        onclick={() => onSetTargetArrivalTime(undefined)}
+                        onclick={() => {
+                          arrivalError = false;
+                          onSetTargetArrivalTime(undefined);
+                        }}
                       >
                         <X size={16} aria-hidden="true" />
                       </button>
@@ -293,6 +307,11 @@ const eta = $derived.by(() => {
                     aria-label="Target arrival time"
                     onchange={commitTargetArrival}
                   >
+                  {#if arrivalError}
+                    <p class="alert-note" role="alert">
+                      Arrival unchanged. Enter a valid local date and time.
+                    </p>
+                  {/if}
                 </div>
               {/if}
               {#if onRestartCourse}
@@ -300,6 +319,7 @@ const eta = $derived.by(() => {
                   type="button"
                   class="btn"
                   title="Restart the current leg from the boat's position, zeroing cross-track error"
+                  onkeydown={preventRepeatActivation}
                   onclick={tapRestart}
                 >
                   <RotateCcw size={16} aria-hidden="true" />
@@ -318,7 +338,11 @@ const eta = $derived.by(() => {
             aria-label="Previous waypoint"
             title="Previous waypoint"
             disabled={!canSkipBack}
-            onclick={() => onSkip(-1)}
+            onkeydown={preventRepeatActivation}
+            onclick={() => {
+              stopArm.disarm();
+              onSkip(-1);
+            }}
           >
             <SkipBack size={16} aria-hidden="true" />
           </button>
@@ -328,7 +352,11 @@ const eta = $derived.by(() => {
             aria-label="Next waypoint"
             title="Next waypoint"
             disabled={!canSkipForward}
-            onclick={() => onSkip(1)}
+            onkeydown={preventRepeatActivation}
+            onclick={() => {
+              stopArm.disarm();
+              onSkip(1);
+            }}
           >
             <SkipForward size={16} aria-hidden="true" />
           </button>
@@ -508,6 +536,9 @@ const eta = $derived.by(() => {
 .tools-anchor :global(.course-pop) {
   z-index: var(--z-menu);
   inline-size: 17rem;
+  max-block-size: calc(var(--room-above-bar) - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   max-inline-size: calc(100vw - 1rem);
   padding: var(--space-2);
   transform-origin: right var(--anchored-origin-y, bottom);

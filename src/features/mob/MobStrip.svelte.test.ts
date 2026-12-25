@@ -4,13 +4,13 @@ import type { MobStore } from '$entities/mob';
 import type { UnitsStore } from '$entities/units';
 import MobStrip from './MobStrip.svelte';
 
-function renderStrip(publishWarning?: string): string {
+function renderStrip(publishWarning?: string, position?: MobStore['position']): string {
   return render(MobStrip, {
     props: {
       mob: {
         active: true,
         acknowledged: false,
-        position: undefined,
+        position,
         bearingRad: undefined,
         distanceMeters: undefined,
         elapsedSeconds: undefined,
@@ -30,6 +30,18 @@ describe('MobStrip', () => {
     const body = renderStrip(warning);
     expect(body).toContain(warning);
     expect(body).toContain('alert-note');
+  });
+
+  it('keeps the marked coordinates available for a radio call after confirmation', () => {
+    const body = renderStrip(undefined, { latitude: 42.5, longitude: -83.25 });
+    expect(body).toContain('MOB position');
+    expect(body).toContain('42.5000° N');
+    expect(body).toContain('83.2500° W');
+    expect(body).not.toContain('Steering to the mark is unavailable');
+  });
+
+  it('explains why steering is disabled for an alarm without a fix', () => {
+    expect(renderStrip()).toContain('No MOB position. Steering to the mark is unavailable.');
   });
 
   it('carries no warning row otherwise', () => {

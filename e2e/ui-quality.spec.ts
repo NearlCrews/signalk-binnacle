@@ -942,3 +942,134 @@ test('bar tiles and ends center their icon and label', async ({ page }) => {
   });
   expect(faults).toEqual([]);
 });
+
+test('filters tools without hiding the first row, activating a result, or losing the chart', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await setRootFontSize(page, 200);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await stubVesselsSelf(page);
+  await page.goto('/');
+  const trigger = page.getByRole('button', { name: 'Menu', exact: true });
+  await trigger.click();
+  const menu = page.locator('#app-menu-launcher');
+  const filter = menu.getByRole('searchbox', { name: 'Filter menu' });
+  await expectHelmHitTarget(filter);
+  await expect(filter).not.toBeFocused();
+  await expectNoHorizontalOverflow(menu.locator('.launcher-scroll'));
+  await page.keyboard.press('/');
+  await expect(filter).toBeFocused();
+  await filter.fill('  SAFETY   ais ');
+  const result = menu.getByRole('button', { name: 'Nearby vessels (AIS)', exact: true });
+  await expect(menu.locator('.menu-tile')).toHaveCount(1);
+  await expect(result).toBeVisible();
+  await filter.press('Home');
+  await expect(filter).toBeFocused();
+  await filter.press('ArrowDown');
+  await expect(result).toBeFocused();
+  await page.keyboard.press('/');
+  await filter.fill('zzzzzzz');
+  await expect(menu.getByRole('status')).toContainText('No matching tools');
+  await filter.press('Escape');
+  await expect(filter).toHaveValue('');
+  await expect(filter).toBeFocused();
+  await filter.fill('center on boat');
+  await menu.locator('.menu-tile').press('Enter');
+  await expect(menu.locator('.transient-note')).toBeVisible();
+  await page.keyboard.press('/');
+  await expect(filter).toBeFocused();
+  await expectHelmHitTarget(menu.getByRole('button', { name: 'Clear menu filter' }));
+  await filter.fill('text size');
+  await expect(menu.locator('.menu-tile')).toHaveCount(1);
+  await menu.getByRole('button', { name: 'Clear menu filter' }).click();
+  await expect(filter).toBeFocused();
+  await filter.fill('routes');
+  await filter.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(menu).toBeHidden();
+  await page.getByRole('button', { name: 'Back to menu' }).click();
+  await expect(filter).toHaveValue('');
+  await expectHelmHitTarget(filter);
+  await page.setViewportSize({ width: 375, height: 720 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '100%';
+  });
+  await expect
+    .poll(() =>
+      menu
+        .locator('.menu-label')
+        .evaluateAll((labels) =>
+          labels
+            .filter(
+              (label) =>
+                label.scrollWidth > label.clientWidth + 1 ||
+                label.scrollHeight > label.clientHeight + 1,
+            )
+            .map((label) => label.textContent),
+        ),
+    )
+    .toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+});
+
+test('large text keeps sort labels inside their buttons on a narrow chart', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await setRootFontSize(page, 200);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await stubVesselsSelf(page);
+  await page.goto('/');
+  for (const term of ['Find places', 'Nearby vessels (AIS)']) {
+    await openMenuItem(page, term);
+    const sorts = page.locator('.slide-over .nav-sort button');
+    await expect(sorts.first()).toBeVisible();
+    if (term === 'Nearby vessels (AIS)') {
+      const sort = page.getByRole('group', { name: 'Sort vessels by' });
+      await expect(sort.getByRole('button', { name: 'Name' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await expect(sort.getByRole('button', { name: 'Distance' })).toBeDisabled();
+    }
+    for (const control of await sorts.all()) {
+      await expectNoHorizontalOverflow(control);
+      await control.evaluate((button) =>
+        button.scrollIntoView({ block: 'center', behavior: 'instant' }),
+      );
+      await expectHelmHitTarget(control);
+    }
+    await page.keyboard.press('Escape');
+    await expect(sorts).toHaveCount(0);
+  }
+});
+
+test('toolbar order can retry independently of menu and pinning', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await stubVesselsSelf(page);
+  const toolbar = /\/ToolbarEditor-.*\.js$/;
+  await page.route(toolbar, (route) => route.abort());
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  const menu = page.locator('#app-menu-launcher');
+  await menu.getByRole('button', { name: 'Customize toolbar' }).click();
+  await expect(menu.getByRole('alert')).toContainText('Could not load the toolbar order');
+  const routes = menu.getByRole('button', { name: 'Routes', exact: true });
+  await routes.click();
+  await expect(routes).toHaveAttribute('aria-pressed', 'true');
+  await page.unroute(toolbar);
+  await menu.getByRole('button', { name: 'Retry', exact: true }).press('Enter');
+  await expect(menu.getByRole('button', { name: 'Done', exact: true })).toBeFocused();
+  await page.keyboard.press('/');
+  await expect(menu.getByRole('searchbox')).toBeFocused();
+  await expect(menu.getByRole('button', { name: 'Reset toolbar' })).toBeVisible();
+  await menu.getByRole('button', { name: 'Reset toolbar' }).click();
+  await page.keyboard.press('Escape');
+  await expect(menu.getByRole('button', { name: 'Reset toolbar' })).toBeFocused();
+  await expect(routes).toHaveAttribute('aria-pressed', 'true');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  await expectNoHorizontalOverflow(menu.locator('.launcher-scroll'));
+});

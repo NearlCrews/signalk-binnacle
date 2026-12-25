@@ -50,7 +50,8 @@ accepted in-view set still participates in search and sort before this display l
 panel states how many matches are shown when the display limit is reached. That is separate from the
 5,000-note ingestion limit; neither number promises an exhaustive directory of every place nearby.
 The search field has a clear control. While the field is focused, Escape clears its text before a
-second Escape dismisses the panel.
+second Escape dismisses the panel. When no places match, **Clear search** restores the list and
+returns focus to the search field.
 
 ## Place details and confidence
 
@@ -75,7 +76,8 @@ request information with that website.
 Selecting a result does not start navigation. **Show on chart** explicitly centers the place.
 **Navigate here** requires a confirmation naming the destination before changing the shared Signal K
 course. **Save as waypoint** opens an editor with the place's name and position. Navigation and saved
-resource writes require appropriate Signal K access.
+resource writes require appropriate Signal K access. On a read-only display, use **Request read and
+write access** in place details to request permission from the server.
 
 ## Personal notes
 

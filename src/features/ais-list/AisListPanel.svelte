@@ -23,6 +23,7 @@ import {
   type AisRiskFilter,
   type AisSort,
   aisKindLabel,
+  assessmentGaps,
   buildAisRows,
   MAX_AIS_LIST_ROWS,
 } from './ais-rows';
@@ -73,6 +74,8 @@ const RISK_FILTERS: { id: AisRiskFilter; label: string }[] = [
 ];
 
 const parsedOwn = $derived(vessel.coarsePosition);
+// Keep the preference, but show the order the list actually uses until GPS recovers.
+const effectiveSort = $derived(sort === 'range' && !parsedOwn ? 'name' : sort);
 // Traffic churn is coalesced to the shared 1 Hz floor rather than followed per worker flush. In a
 // busy anchorage the store's version advances several times a second, and every advance would
 // re-filter and re-sort hundreds of rows for a list a navigator glances at. The cadence comes from
@@ -90,14 +93,14 @@ const matchingRows = $derived(
     targets,
     parsedOwn,
     collision.assessment.contacts,
-    sort,
+    effectiveSort,
     query,
     riskFilter,
     collision.assessment.unassessed,
   ),
 );
 const rows = $derived(matchingRows.slice(0, MAX_AIS_LIST_ROWS));
-const unassessedCount = $derived(collision.assessment.unassessed.length);
+const unassessedRows = $derived(matchingRows.filter((row) => row.unassessedReason !== undefined));
 const selectedTarget = $derived(selectedId ? aisTargets.find(selectedId) : undefined);
 const selectedRow = $derived(
   selectedTarget
@@ -105,7 +108,7 @@ const selectedRow = $derived(
         [selectedTarget],
         parsedOwn,
         collision.assessment.contacts,
-        sort,
+        effectiveSort,
         '',
         'all',
         collision.assessment.unassessed,
@@ -145,23 +148,23 @@ $effect(() => {
       Other boats and navigation aids broadcasting over the automatic identification system (AIS).
       Search by name or Maritime Mobile Service Identity (MMSI), or tap a target on the chart.
     </p>
-    {#if unassessedCount > 0}
+    {#if unassessedRows.length > 0}
       <p class="alert-note" role="status">
-        Collision assessment is degraded: {unassessedCount}
-        {unassessedCount === 1 ? 'target' : 'targets'}
-        cannot be assessed because course or motion data is missing or stale. They are marked
-        Unassessed below and never counted as clear.
+        Collision assessment is degraded. {unassessedRows.length}
+        {unassessedRows.length === 1 ? 'target is' : 'targets are'} unassessed.
+        {unassessedRows.some((row) => row.unassessedReason === 'own-fix-lost')
+          ? assessmentGaps['own-fix-lost']
+          : 'Target course or motion data is missing or stale.'}
+        Risk filters keep these targets visible.
       </p>
     {/if}
-    {#if vessel.positionStale}
-      <p class="alert-note" role="status">
-        Own GPS fix is stale. Distance and bearing are unavailable, and the list is ordered by name
-        until a fresh fix arrives.
-      </p>
-    {:else if !vessel.position}
-      <p class="muted-note" role="status">
-        Waiting for own GPS position. Distance and bearing are unavailable, and the list is ordered
-        by name.
+    {#if !parsedOwn}
+      <p class={vessel.positionStale ? 'alert-note' : 'muted-note'} role="status">
+        {vessel.positionStale ? 'Own GPS fix is stale.' : 'Waiting for own GPS position.'}
+        Distance and bearing are unavailable.
+        {#if sort === 'range'}
+          The list is ordered by name until a fresh fix arrives.
+        {/if}
       </p>
     {/if}
     <SearchInput
@@ -193,8 +196,8 @@ $effect(() => {
           <button
             type="button"
             class="btn"
-            class:is-on={sort === option.id}
-            aria-pressed={sort === option.id}
+            class:is-on={effectiveSort === option.id}
+            aria-pressed={effectiveSort === option.id}
             disabled={option.id === 'range' && !parsedOwn}
             onclick={() => (sort = option.id)}
           >
@@ -221,7 +224,7 @@ $effect(() => {
             <button
               type="button"
               class="nav-row"
-              title="Open the live detail for {row.label}"
+              title="Open details for {row.label}"
               onclick={() => onSelect(row.id)}
             >
               <span class="nav-head">
@@ -235,6 +238,11 @@ $effect(() => {
                 {#if row.kind !== 'vessel'}
                   <span class="caps-label">{aisKindLabel(row.kind)}</span>
                 {/if}
+                {#if row.offPosition}
+                  <span class="badge badge--alarm badge--caps">Off position</span>
+                {:else if row.virtual}
+                  <span class="caps-label">Virtual</span>
+                {/if}
                 {#if row.navigationState}
                   <span class="caps-label">{capitalize(row.navigationState)}</span>
                 {/if}
@@ -246,9 +254,7 @@ $effect(() => {
                 {:else if row.unassessedReason}
                   <span
                     class="badge badge--warning badge--caps risk"
-                    title={row.unassessedReason === 'course-unavailable'
-                      ? 'CPA unavailable: the target course is missing or stale'
-                      : 'CPA unavailable: no fresh motion data from this target'}
+                    title={assessmentGaps[row.unassessedReason]}
                   >
                     Unassessed
                   </span>
@@ -321,20 +327,23 @@ $effect(() => {
 .nav-head {
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   gap: var(--space-2);
 }
 .nav-head .nav-name {
-  flex: 1;
+  flex: 1 1 7rem;
   min-inline-size: 0;
 }
 .risk {
   margin-inline-start: auto;
 }
-/* Three equal columns of fixed slots (Distance, Bearing, Speed, then CPA, TCPA, HDG) with the
+/* Equal columns of fixed slots (Distance, Bearing, Speed, then CPA, TCPA, HDG) with the
    destination on its own line, so every row's readouts share the same columns. */
 .ais-metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(5.5rem, 28%)), 1fr));
+  overflow-wrap: anywhere;
 }
 .ais-metrics .dest {
   grid-column: 1 / -1;

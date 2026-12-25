@@ -1,4 +1,10 @@
-import { clampInt, cleanBoundedText, isRecord, readBoundedJson, withTimeout } from '$shared/lib';
+import {
+  clampInt,
+  hasControlCharacters,
+  isRecord,
+  readBoundedJson,
+  withTimeout,
+} from '$shared/lib';
 import {
   adminSessionInit,
   cleanTruncatedText,
@@ -85,8 +91,22 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | und
     : undefined;
 }
 
+// Preserve line breaks in authored notes while rejecting unrelated control characters.
+export function logText(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const text = value.trim();
+  if (
+    !text ||
+    text.length > MAX_LOGBOOK_TEXT_LENGTH ||
+    hasControlCharacters(text.replaceAll(/\r?\n/g, ''))
+  )
+    return undefined;
+  return text;
+}
+
 function parseEntry(raw: unknown): LogbookEntry | undefined {
-  if (!isRecord(raw) || typeof raw.datetime !== 'string') return undefined;
+  if (!isRecord(raw) || typeof raw.datetime !== 'string' || raw.datetime.length > 64)
+    return undefined;
   const timeMs = Date.parse(raw.datetime);
   if (!Number.isFinite(timeMs)) return undefined;
   const category = oneOf(raw.category, CATEGORIES);
@@ -95,7 +115,10 @@ function parseEntry(raw: unknown): LogbookEntry | undefined {
   return {
     datetime: raw.datetime,
     timeMs,
-    text: cleanTruncatedText(raw.text, MAX_LOGBOOK_TEXT_LENGTH) ?? '',
+    text:
+      logText(
+        typeof raw.text === 'string' ? raw.text.slice(0, MAX_LOGBOOK_TEXT_LENGTH) : undefined,
+      ) ?? '',
     ...(category ? { category } : {}),
     ...(author ? { author } : {}),
     ...(entryOrigin ? { origin: entryOrigin } : {}),
@@ -111,8 +134,13 @@ export async function fetchRecentEntries(
   const listed = await getLogsJson(logsUrl(origin));
   if (listed.state !== 'ok') return { state: listed.state };
   if (!Array.isArray(listed.body)) return { state: 'error' };
-  const dates = listed.body
-    .filter((value): value is string => typeof value === 'string' && DATE_PATTERN.test(value))
+  const dates = [
+    ...new Set(
+      listed.body.filter(
+        (value): value is string => typeof value === 'string' && DATE_PATTERN.test(value),
+      ),
+    ),
+  ]
     .sort()
     .slice(-clampInt(days, 1, MAX_LOG_DAYS));
   const entries: LogbookEntry[] = [];
@@ -148,7 +176,7 @@ export async function createLogEntry(
   text: string,
   options?: CreateLogEntryOptions,
 ): Promise<ResourceMutationResult | 'unknown'> {
-  const cleaned = cleanBoundedText(text, MAX_LOGBOOK_TEXT_LENGTH);
+  const cleaned = logText(text);
   if (!cleaned) return 'failed';
   const body = {
     text: cleaned,

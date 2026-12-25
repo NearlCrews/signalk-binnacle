@@ -191,6 +191,21 @@ describe('createDisplaySettingsController: automatic theme', () => {
     expect(setTheme).toHaveBeenLastCalledWith('night-red');
   });
 
+  it('resumes immediately when the navigator restores the recommended theme', () => {
+    const { controller, state } = setup({ mode: 'day' });
+    controller.setAutoTheme(true);
+    flushSync();
+    controller.setTheme('dusk');
+    flushSync();
+    expect(controller.autoThemeSuspended).toBe(true);
+    controller.setTheme('day');
+    flushSync();
+    expect(controller.autoThemeSuspended).toBe(false);
+    state.mode = 'night';
+    flushSync();
+    expect(controller.theme).toBe('night-red');
+  });
+
   it('clears a suspension when auto is toggled off and reapplies when it returns', () => {
     const { controller, setTheme, state } = setup({ mode: 'day', theme: 'dusk' });
     controller.setAutoTheme(true);

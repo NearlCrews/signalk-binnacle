@@ -23,14 +23,13 @@ let clearArmed = $state(false);
 let clearTrigger = $state<HTMLButtonElement>();
 let position = $state<LatLon>({ latitude: 0, longitude: 0 });
 let coordinateMessage = $state('');
-let previousSelectedId: string | undefined;
-
+// A committed chart move or Undo can change a point without changing its id.
+// Keep typed coordinates intact while the chart only previews a drag.
+const selectedPosition = $derived(
+  measure.vertices.find((vertex) => vertex.id === measure.selectedId)?.position,
+);
 $effect(() => {
-  const selected = measure.selectedId;
-  if (selected === previousSelectedId) return;
-  previousSelectedId = selected;
-  const point = measure.vertices.find((vertex) => vertex.id === selected);
-  if (point) position = { ...point.position };
+  if (selectedPosition) position = { ...selectedPosition };
 });
 
 function addPoint(point: LatLon): void {
@@ -80,6 +79,7 @@ function selectPoint(event: Event): void {
 
 function clearMeasure(): void {
   measure.clear();
+  coordinateMessage = '';
   clearArmed = false;
 }
 
@@ -113,7 +113,10 @@ $effect(() => {
           type="button"
           class="btn btn-pill btn-strip"
           disabled={!measure.canUndo || measure.moveArmed}
-          onclick={() => measure.undo()}
+          onclick={() => {
+            measure.undo();
+            coordinateMessage = '';
+          }}
         >
           Undo
         </button>

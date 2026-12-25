@@ -2,7 +2,14 @@
 import { onDestroy, untrack } from 'svelte';
 import { DEG_TO_RAD, formatBearingOr, formatSignedAngleOr, PLACEHOLDER } from '$shared/lib';
 import type { AuthController } from '$shared/signalk';
-import { ConfirmArm, SlideOver, WriteAccessNote } from '$shared/ui';
+import {
+  ConfirmArm,
+  focusOnMount,
+  preventRepeatActivation,
+  restoreFocusAfterCancel,
+  SlideOver,
+  WriteAccessNote,
+} from '$shared/ui';
 import { type AutopilotController, autopilotModeLabel } from './autopilot-controller.svelte';
 
 interface Props {
@@ -28,6 +35,7 @@ const arms = {
 };
 let armedContext: string | undefined;
 let armedToken: string | null | undefined;
+let modeTrigger: HTMLElement | undefined;
 let pendingMode = $state<string | undefined>();
 function disarmAll(): void {
   for (const arm of Object.values(arms)) arm.disarm();
@@ -37,6 +45,18 @@ function disarmAll(): void {
 onDestroy(() => {
   for (const arm of Object.values(arms)) arm.disarm();
 });
+
+// Return to the same mode button or select when cancellation or timeout removes the prompt.
+// A later focus move to another control wins.
+function modePrompt(node: HTMLElement) {
+  const trigger = modeTrigger;
+  node.scrollIntoView({ block: 'nearest' });
+  return {
+    destroy() {
+      void restoreFocusAfterCancel(() => trigger, node);
+    },
+  };
+}
 
 function tapArmed(key: keyof typeof arms, action: () => void): void {
   if (armedContext !== controller.commandContext || armedToken !== auth.token) disarmAll();
@@ -77,13 +97,15 @@ const targetText = $derived.by(() => {
 const canTack = $derived(controller.availableActionIds.has('tack'));
 const canGybe = $derived(controller.availableActionIds.has('gybe'));
 
-function chooseMode(next: string): void {
-  if (commandDisabled || next === controller.mode) return;
+function chooseMode(next: string, trigger: HTMLElement): void {
+  if (commandDisabled) return;
+  disarmAll();
+  if (next === controller.mode) return;
   if (!controller.engaged) {
     void controller.setMode(next);
     return;
   }
-  disarmAll();
+  modeTrigger = trigger;
   armedContext = controller.commandContext;
   armedToken = auth.token;
   pendingMode = next;
@@ -100,7 +122,20 @@ function confirmMode(): void {
 }
 
 function nudge(degrees: number): void {
+  disarmAll();
   controller.adjustTarget(degrees * DEG_TO_RAD);
+}
+
+let checking = $state(false);
+async function checkPilot(): Promise<void> {
+  if (checking) return;
+  disarmAll();
+  checking = true;
+  try {
+    await controller.rehydrate();
+  } finally {
+    checking = false;
+  }
 }
 
 const NUDGES = [
@@ -110,6 +145,22 @@ const NUDGES = [
   { degrees: 10, label: '+10°', name: 'Ten degrees to starboard' },
 ];
 </script>
+
+{#snippet checkButton(label: string)}
+  <button
+    type="button"
+    class="btn"
+    disabled={checking || controller.hydrating || controller.busy || controller.adjustBusy}
+    aria-label={checking
+      ? 'Checking for an autopilot…'
+      : label === 'Retry'
+        ? 'Retry loading the autopilot'
+        : label}
+    onclick={checkPilot}
+  >
+    {checking ? 'Checking…' : label}
+  </button>
+{/snippet}
 
 <SlideOver title="Autopilot" closeLabel="Close autopilot panel" {onClose} {onBack} bodyFlex>
   {#if controller.commandError !== null}
@@ -148,6 +199,7 @@ const NUDGES = [
         pypilot-autopilot-provider for a pypilot. Install and enable it on the Signal K server;
         Binnacle checks again automatically when the connection returns after the restart.
       </p>
+      {@render checkButton('Check again')}
     </section>
   {:else if controller.availability === 'auth-required'}
     <section class="panel-section" aria-label="Access needed">
@@ -164,7 +216,7 @@ const NUDGES = [
       The autopilot service could not be reached. The pilot may still be steering; its last known
       state is not shown because it cannot be trusted.
     </p>
-    <button type="button" class="btn" onclick={() => void controller.rehydrate()}>Retry</button>
+    {@render checkButton('Retry')}
   {:else}
     {#if controller.devices.length > 1}
       <section class="panel-section" aria-label="Pilot device">
@@ -214,9 +266,7 @@ const NUDGES = [
           Autopilot state {controller.stateStatus}. The pilot may still be steering. Check the helm
           before commanding it.
         </p>
-        <button type="button" class="btn" onclick={() => void controller.rehydrate()}>
-          Refresh status
-        </button>
+        {@render checkButton('Refresh status')}
       {:else if controller.engaged}
         <p class="muted-note" role="status">The autopilot is engaged and steering.</p>
       {:else}
@@ -231,6 +281,7 @@ const NUDGES = [
           type="button"
           class="btn btn-danger"
           disabled={releaseDisabled}
+          onkeydown={preventRepeatActivation}
           onclick={() => tapArmed('disengage', () => void controller.disengage())}
         >
           {controller.pendingCommand === 'disengage'
@@ -244,6 +295,7 @@ const NUDGES = [
           type="button"
           class="btn btn-primary"
           disabled={commandDisabled}
+          onkeydown={preventRepeatActivation}
           onclick={() => tapArmed('engage', () => void controller.engage())}
         >
           {controller.pendingCommand === 'engage'
@@ -261,15 +313,19 @@ const NUDGES = [
         {#each NUDGES as step (step.degrees)}
           <button
             type="button"
-            class="btn btn--grow"
+            class="btn"
             aria-label={step.name}
             disabled={!controller.engaged || commandDisabled}
+            onkeydown={preventRepeatActivation}
             onclick={() => nudge(step.degrees)}
           >
             {step.label}
           </button>
         {/each}
       </div>
+      {#if controller.adjustBusy}
+        <p class="muted-note" role="status">Sending target changes to {pilotName}…</p>
+      {/if}
       {#if controller.engaged}
         <p class="muted-note muted-note--xs">
           Minus turns to port, plus to starboard. Taps add up while a change is being sent.
@@ -291,7 +347,8 @@ const NUDGES = [
                 class:is-on={controller.mode === option}
                 aria-pressed={controller.mode === option}
                 disabled={commandDisabled}
-                onclick={() => chooseMode(option)}
+                onkeydown={preventRepeatActivation}
+                onclick={(event) => chooseMode(option, event.currentTarget)}
               >
                 {autopilotModeLabel(option)}
               </button>
@@ -305,7 +362,7 @@ const NUDGES = [
               value={controller.mode ?? ''}
               disabled={commandDisabled}
               onchange={(event) => {
-                chooseMode(event.currentTarget.value);
+                chooseMode(event.currentTarget.value, event.currentTarget);
                 event.currentTarget.value = controller.mode ?? '';
               }}
             >
@@ -321,15 +378,29 @@ const NUDGES = [
             {autopilotModeLabel(controller.mode ?? 'unknown')}
             to {autopilotModeLabel(pendingMode)}?
           </p>
-          <button
-            type="button"
-            class="btn btn-danger"
-            disabled={commandDisabled}
-            onclick={confirmMode}
-          >
-            Confirm steering mode change
-          </button>
-          <button type="button" class="btn" onclick={disarmAll}>Cancel mode change</button>
+          <div class="panel-controls" use:modePrompt>
+            <button
+              type="button"
+              class="btn btn-danger"
+              disabled={commandDisabled}
+              onkeydown={preventRepeatActivation}
+              onclick={confirmMode}
+            >
+              Confirm steering mode change
+            </button>
+            <button
+              type="button"
+              class="btn"
+              use:focusOnMount
+              onkeydown={preventRepeatActivation}
+              onclick={disarmAll}
+            >
+              Cancel mode change
+            </button>
+          </div>
+        {/if}
+        {#if controller.pendingCommand === 'mode'}
+          <p class="muted-note" role="status">Changing steering mode on {pilotName}…</p>
         {/if}
         <p class="muted-note muted-note--xs">
           What the pilot steers by: a compass heading, a GPS course, or the wind angle, as the
@@ -341,20 +412,27 @@ const NUDGES = [
     {#if canTack || canGybe}
       <section class="panel-section" aria-label="Sailing maneuvers">
         <h3 class="caps-label">Sailing maneuvers</h3>
+        {#if controller.pendingCommand === 'tack' || controller.pendingCommand === 'gybe'}
+          <p class="muted-note" role="status">
+            Sending {controller.pendingCommand} request to {pilotName}…
+          </p>
+        {/if}
         {#if canTack}
-          <div class="nudges" role="group" aria-label="Tack">
+          <div class="panel-controls" role="group" aria-label="Tack">
             <button
               type="button"
-              class="btn btn--grow"
+              class="btn"
               disabled={maneuverDisabled}
+              onkeydown={preventRepeatActivation}
               onclick={() => tapArmed('tackPort', () => void controller.tack('port'))}
             >
               {arms.tackPort.armed ? `Tap again to tack ${pilotName} to port` : 'Tack port'}
             </button>
             <button
               type="button"
-              class="btn btn--grow"
+              class="btn"
               disabled={maneuverDisabled}
+              onkeydown={preventRepeatActivation}
               onclick={() => tapArmed('tackStarboard', () => void controller.tack('starboard'))}
             >
               {arms.tackStarboard.armed
@@ -364,19 +442,21 @@ const NUDGES = [
           </div>
         {/if}
         {#if canGybe}
-          <div class="nudges" role="group" aria-label="Gybe">
+          <div class="panel-controls" role="group" aria-label="Gybe">
             <button
               type="button"
-              class="btn btn--grow"
+              class="btn"
               disabled={maneuverDisabled}
+              onkeydown={preventRepeatActivation}
               onclick={() => tapArmed('gybePort', () => void controller.gybe('port'))}
             >
               {arms.gybePort.armed ? `Tap again to gybe ${pilotName} to port` : 'Gybe port'}
             </button>
             <button
               type="button"
-              class="btn btn--grow"
+              class="btn"
               disabled={maneuverDisabled}
+              onkeydown={preventRepeatActivation}
               onclick={() => tapArmed('gybeStarboard', () => void controller.gybe('starboard'))}
             >
               {arms.gybeStarboard.armed
@@ -397,8 +477,23 @@ const NUDGES = [
 
 <style>
 .nudges {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-2);
+}
+.panel-section .btn {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 22rem) {
+  .nudges {
+    /* Keep both port controls on the left and both starboard controls on the right. */
+    grid-auto-flow: column;
+    grid-template-rows: repeat(2, auto);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nudges .btn:nth-child(3) {
+    grid-area: 2 / 2;
+  }
 }
 .device-field {
   display: flex;

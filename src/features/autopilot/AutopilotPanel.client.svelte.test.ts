@@ -175,6 +175,37 @@ describe('AutopilotPanel armed commands', () => {
     expect(harness.controller.setMode).toHaveBeenCalledExactlyOnceWith('wind');
   });
 
+  it('focuses the safe action and returns focus to the selected mode on Escape', async () => {
+    const harness = mountPanel({ engaged: true, pilotState: 'auto' });
+    const wind = harness.button(/^Wind$/);
+    wind.click();
+    flushSync();
+    expect(document.activeElement).toBe(harness.button(/Cancel mode change/));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    flushSync();
+    await vi.waitFor(() => expect(document.activeElement).toBe(wind));
+    expect(harness.controller.setMode).not.toHaveBeenCalled();
+  });
+
+  it('disarms a maneuver before a target change and blocks held-key activation', () => {
+    const harness = mountPanel({ engaged: true, pilotState: 'auto' });
+    const tack = harness.button(/Tack port/);
+    tack.click();
+    flushSync();
+    const held = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    tack.dispatchEvent(held);
+    expect(held.defaultPrevented).toBe(true);
+    harness.button(/-10°/).click();
+    flushSync();
+    expect(tack.textContent).toContain('Tack port');
+    expect(harness.controller.tack).not.toHaveBeenCalled();
+  });
+
   it('changes mode directly on confirmed standby', () => {
     const harness = mountPanel();
     harness.button(/^Wind$/).click();

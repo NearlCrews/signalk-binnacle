@@ -7,6 +7,8 @@ import LoadNote from './LoadNote.svelte';
 interface Props {
   // The caps-label heading above the list. Omit to let the parent own the heading.
   heading?: string;
+  onRefresh?: () => void;
+  refreshDisabled?: boolean;
   items: T[];
   // What shows in place of the list when there are no items: a load in flight, an unavailable
   // list, or a real empty state.
@@ -20,7 +22,17 @@ interface Props {
   card: Snippet<[T]>;
 }
 
-const { heading, items, empty, ariaLabel, key, isActive, card }: Props = $props();
+const {
+  heading,
+  onRefresh,
+  refreshDisabled = false,
+  items,
+  empty,
+  ariaLabel,
+  key,
+  isActive,
+  card,
+}: Props = $props();
 
 // The list names itself from its own heading when the caller supplies neither an ariaLabel nor a
 // heading-less layout: no consumer passed ariaLabel, which left every shipped list's ul unnamed.
@@ -28,8 +40,24 @@ const headingId = $props.id();
 </script>
 
 <div class="saved">
-  {#if heading}
+  {#snippet title()}
     <h3 class="caps-label" id={headingId}>{heading}</h3>
+  {/snippet}
+  {#if onRefresh && heading}
+    <div class="action-note action-note--wrap">
+      {@render title()}
+      <button
+        type="button"
+        class="btn btn-ghost"
+        aria-label={`Refresh list of ${heading.toLowerCase()}`}
+        disabled={refreshDisabled}
+        onclick={onRefresh}
+      >
+        Refresh list
+      </button>
+    </div>
+  {:else if heading}
+    {@render title()}
   {/if}
   {#if items.length === 0}
     {#if empty.kind === 'loading'}

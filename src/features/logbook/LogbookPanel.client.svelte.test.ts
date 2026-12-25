@@ -133,6 +133,23 @@ describe('LogbookPanel pending save', () => {
     expect(test.target.querySelector('textarea')?.value).toBe('Keep watch on the western approach');
   });
 
+  it('appends an offered event without replacing existing notes', async () => {
+    const test = composer();
+    test.type('Keep this first.');
+    Object.assign(test.controller, {
+      suggestion: { text: 'Event from the helm.', offeredAt: 1000 },
+    });
+    await test.reopen();
+    const append = [...test.target.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Append suggestion',
+    );
+    append?.click();
+    flushSync();
+    expect(test.controller.draft).toBe('Keep this first.\nEvent from the helm.');
+    expect(test.controller.dismissSuggestion).toHaveBeenCalled();
+    expect(test.addEntry).not.toHaveBeenCalled();
+  });
+
   it('retains a newer draft while saving only the submitted snapshot', async () => {
     const test = composer();
     test.type('First entry');

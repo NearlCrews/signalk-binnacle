@@ -148,7 +148,8 @@ async function trim() {
     <button
       type="button"
       class="btn"
-      disabled={busy || reviewing}
+      aria-label="Refresh list of server tracks"
+      disabled={busy || reviewing || controller.loading}
       onclick={() => void controller.refresh()}
     >
       Refresh list

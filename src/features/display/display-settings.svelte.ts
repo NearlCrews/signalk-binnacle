@@ -184,7 +184,7 @@ export function createDisplaySettingsController(
     }
     // Same recommendation but the theme moved: a manual choice. Hold auto until the next edge
     // instead of fighting the navigator's hand.
-    if (current !== next && !untrack(() => suspended)) suspended = true;
+    suspended = current !== next;
   });
 
   return {

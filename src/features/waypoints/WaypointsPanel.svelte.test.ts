@@ -46,6 +46,15 @@ function renderPanel(overrides: Record<string, unknown> = {}): string {
 }
 
 describe('WaypointsPanel', () => {
+  it('offers a manual refresh after loading and prevents overlapping requests', () => {
+    const label = 'aria-label="Refresh list of saved waypoints"';
+    expect(renderPanel({ loadState: 'ready' })).toContain(label);
+    expect(renderPanel({ loadState: 'loading' })).toMatch(
+      /aria-label="Refresh list of saved waypoints"[^>]*disabled/,
+    );
+    expect(renderPanel({ loadState: 'error' })).not.toContain(label);
+  });
+
   it('pins a chart-selected waypoint hidden beyond the row cap, preserving the list', () => {
     // 260 marks exceed the row cap; the selected one sorts last by name, past the cap.
     const many = marks(260);

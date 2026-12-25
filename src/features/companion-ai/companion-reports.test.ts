@@ -69,6 +69,7 @@ describe('companionReportTime', () => {
 
   it('puts multiday age and the dated source time before any report body', () => {
     const timestamp = Date.UTC(2026, 8, 14, 12);
+    expect(companionReportTime(timestamp, timestamp + DAY_MS)).toContain('1 day old');
     const headline = latestCompanionHeadline(
       [report({ timestampMs: timestamp, message: 'x'.repeat(400) })],
       timestamp + 2 * DAY_MS,

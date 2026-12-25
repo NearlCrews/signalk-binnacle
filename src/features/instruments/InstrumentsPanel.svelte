@@ -38,7 +38,9 @@ const {
 let customizing = $state(false);
 let detailId = $state<string | undefined>();
 $effect(() => {
-  if (initialDetailId && detailId === undefined) detailId = initialDetailId;
+  // Consume the requested detail once per change. Back must still work if no trend
+  // button is available to acknowledge focus restoration.
+  if (initialDetailId) detailId = initialDetailId;
 });
 
 // Hoisted so the tile selection resolves (validate the persisted ids, scan the catalog) once per
@@ -134,7 +136,11 @@ $effect(() => {
     <div class="tiles">
       {#if tiles.length === 0}
         <div class="empty">
-          <EmptyState title="No instruments shown" message="Use Customize to add one." />
+          <EmptyState
+            title="No instruments shown"
+            message="Choose the readings to show on this display."
+            action={{ label: 'Add instruments', run: () => (customizing = true), primary: true }}
+          />
         </div>
       {/if}
       {#each tiles as def (def.id)}

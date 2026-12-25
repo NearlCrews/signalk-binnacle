@@ -3,6 +3,7 @@ import LifeBuoy from '@lucide/svelte/icons/life-buoy';
 import type { MobMark, MobStore } from '$entities/mob';
 import type { LatLon } from '$shared/geo';
 import { MINUTE_MS } from '$shared/lib';
+import { preventRepeatActivation } from '$shared/ui';
 import MobConfirmDialog from './MobConfirmDialog.svelte';
 
 interface Props {
@@ -53,9 +54,18 @@ function onButton(): void {
   confirming = true;
 }
 
+// A mark can arrive from another station while the dialog is open or a timed-out
+// capture is waiting for reuse. Never let that capture replace the received position.
+$effect(() => {
+  if (mob.position) pressMark = undefined;
+  else if (confirming && !pressMark) confirming = false;
+});
+
 function onConfirm(): void {
   confirming = false;
-  onTrigger(pressMark);
+  const existing = mob.position;
+  if (existing) onLocate(existing);
+  else if (pressMark) onTrigger(pressMark);
   pressMark = undefined;
 }
 
@@ -84,6 +94,7 @@ function onTimeout(): void {
   title={mob.position
     ? 'Fly to the MOB mark'
     : 'Mark man overboard at the boat position (asks to confirm)'}
+  onkeydown={preventRepeatActivation}
   onclick={onButton}
 >
   <LifeBuoy size={variant === 'bookend' ? 24 : 16} aria-hidden="true" />
@@ -94,7 +105,14 @@ function onTimeout(): void {
   {/if}
 </button>
 {#if confirming}
-  <MobConfirmDialog mark={pressMark} {writeBlocked} {onConfirm} {onCancel} {onTimeout} />
+  <MobConfirmDialog
+    mark={pressMark}
+    existingPosition={mob.position}
+    {writeBlocked}
+    {onConfirm}
+    {onCancel}
+    {onTimeout}
+  />
 {/if}
 
 <style>

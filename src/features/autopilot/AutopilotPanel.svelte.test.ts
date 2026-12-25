@@ -61,6 +61,7 @@ describe('AutopilotPanel', () => {
     expect(html).toContain('no autopilot provider is registered');
     expect(html).toContain('pypilot-autopilot-provider');
     expect(html).toContain('checks again automatically');
+    expect(html).toContain('Check again');
     expect(html).not.toContain('Engage autopilot');
   });
 
@@ -131,6 +132,18 @@ describe('AutopilotPanel', () => {
     expect(html).toContain('GPS');
     expect(html).toContain('Wind');
     expect(html).toContain('aria-pressed="true"');
+  });
+
+  it('names an in-flight request without claiming it has taken effect', () => {
+    expect(renderPanel(fakeController({ adjustBusy: true }))).toContain(
+      'Sending target changes to pypilot…',
+    );
+    expect(renderPanel(fakeController({ pendingCommand: 'mode' }))).toContain(
+      'Changing steering mode on pypilot…',
+    );
+    expect(renderPanel(fakeController({ pendingCommand: 'tack' }))).toContain(
+      'Sending tack request to pypilot…',
+    );
   });
 
   it('shows a device picker only when several pilots are registered', () => {

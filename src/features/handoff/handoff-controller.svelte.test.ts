@@ -36,6 +36,16 @@ afterEach(() => {
 });
 
 describe('handoff controller', () => {
+  it('retains multiline text and blocks malformed drafts before writing or sharing', async () => {
+    const client = fakeClient();
+    const { controller } = controllerWith(client);
+    expect(controller.create('Bad\u0007note')).toBe(false);
+    expect(client.post).not.toHaveBeenCalled();
+    expect(controller.create('Waves rising.\nCheck rigging.')).toBe(true);
+    await vi.waitFor(() => expect(controller.pendingCount).toBe(0));
+    expect(controller.records[0].note).toBe('Waves rising.\nCheck rigging.');
+  });
+
   it('blocks the eleventh offline snapshot without evicting an accepted draft', () => {
     const client = fakeClient();
     const queue = drafts();

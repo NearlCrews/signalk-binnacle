@@ -52,6 +52,15 @@ function renderPanel(overrides: Record<string, unknown> = {}): string {
 }
 
 describe('RoutesPanel', () => {
+  it('offers a manual refresh after loading and prevents overlapping requests', () => {
+    const label = 'aria-label="Refresh list of saved routes"';
+    expect(renderPanel({ loadState: 'ready' })).toContain(label);
+    expect(renderPanel({ loadState: 'loading' })).toMatch(
+      /aria-label="Refresh list of saved routes"[^>]*disabled/,
+    );
+    expect(renderPanel({ loadState: 'error' })).not.toContain(label);
+  });
+
   it('names the missing Resources Provider instead of blaming the connection', () => {
     const missing = renderPanel({ provisioning: 'unprovisioned', loadState: 'error' });
     expect(missing).toContain('This Signal K server has no route storage');

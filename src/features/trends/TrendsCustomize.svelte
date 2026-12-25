@@ -118,7 +118,7 @@ function statusText(item: TrendItem): string | undefined {
       onclick={() => controller.refreshCatalog()}
     >
       <RotateCw size={16} aria-hidden="true" />
-      {controller.discovering ? 'Scanning' : 'Rescan'}
+      {controller.discovering ? 'Scanning…' : 'Rescan'}
     </button>
   </div>
   {#if atLimit}

@@ -269,21 +269,36 @@ let confirmingClear = $state(false);
 let confirmingRetrace = $state(false);
 function confirmRetrace(): void {
   confirmingRetrace = false;
+  if (routeActionsDisabled) return;
   onTrackHome();
   // The Locate idiom: the chart and the new guidance strip are the point once navigation starts.
   minimize.collapse();
 }
 function confirmClear(): void {
   confirmingClear = false;
+  // A name belongs to this recording, never to points collected after a discard.
+  naming = null;
   recorder.clear();
 }
 
 // Deleting a saved track is destructive, so it arms a confirm step rather than firing on a
 // single tap where a mis-tap on a rolling deck would lose a saved track.
-const armedDelete = new ArmedRow((id) => onDelete(id));
+const armedDelete = new ArmedRow((id) => {
+  if (!writesDisabled) onDelete(id);
+});
+
+// A second action replaces the pending question, including across the live
+// recording and saved list, so there is only one decision to confirm.
+function armAction(action: 'discard' | 'retrace' | { deleteId: string }): void {
+  confirmingClear = action === 'discard';
+  confirmingRetrace = action === 'retrace';
+  if (typeof action === 'object') armedDelete.arm(action.deleteId);
+  else armedDelete.cancel();
+}
 
 $effect(() => {
   void providerTracks?.session;
+  void saved;
   armedDelete.cancel();
 });
 
@@ -380,7 +395,7 @@ function setColorMode(mode: TrackSettings['colorMode']): void {
       type="button"
       class="btn btn-danger"
       bind:this={discardTrigger}
-      onclick={() => (confirmingClear = true)}
+      onclick={() => armAction('discard')}
       disabled={recorder.points.length === 0 || busy}
     >
       <Eraser size={16} aria-hidden="true" />
@@ -447,7 +462,7 @@ function setColorMode(mode: TrackSettings['colorMode']): void {
       type="button"
       class="btn"
       bind:this={retraceTrigger}
-      onclick={() => (confirmingRetrace = true)}
+      onclick={() => armAction('retrace')}
       disabled={routeActionsDisabled}
     >
       <Undo2 size={16} aria-hidden="true" />
@@ -599,6 +614,10 @@ function setColorMode(mode: TrackSettings['colorMode']): void {
   {/if}
   <SavedList
     heading="Saved tracks"
+    onRefresh={!storageMissing && (loadState === 'ready' || loadState === 'loading')
+      ? onRetry
+      : undefined}
+    refreshDisabled={busy || loadState === 'loading'}
     items={savedCards}
     empty={savedEmptyText}
     key={({ track }) => track.id}
@@ -670,7 +689,7 @@ function setColorMode(mode: TrackSettings['colorMode']): void {
             class="icon-btn icon-btn--danger"
             aria-label="Delete track"
             title="Delete"
-            onclick={() => armedDelete.arm(track.id)}
+            onclick={() => armAction({ deleteId: track.id })}
             disabled={writesDisabled}
           >
             <Trash2 size={18} aria-hidden="true" />

@@ -52,6 +52,8 @@ interface Props {
   // How the last read and write request ended, so the outcome lands beside the button here too.
   writeOutcome?: UpgradeOutcome;
   busy?: boolean;
+  routeBusy?: boolean;
+  waypointBusy?: boolean;
   mutationError?: string;
   // Dismiss the mutation error. The panel does not own the message, so it cannot clear it itself.
   onDismissMutationError?: () => void;
@@ -72,6 +74,8 @@ const {
   requestingWriteAccess = false,
   writeOutcome,
   busy = false,
+  routeBusy = false,
+  waypointBusy = false,
   mutationError,
   onDismissMutationError,
 }: Props = $props();
@@ -118,13 +122,22 @@ function cancelAction(action: 'navigate' | 'delete'): void {
 // disabled without write access.
 function confirmNavigate(): void {
   confirmingNavigate = false;
-  if (writeBlocked) return;
+  if (writeBlocked || busy || routeBusy) return;
   onNavigateHere?.();
 }
+
+$effect(() => {
+  if (routeBusy) confirmingNavigate = false;
+});
 
 // A confirm armed for one place must not stand for the next: a new selection disarms both.
 $effect(() => {
   void selection.id;
+  void selection.position.latitude;
+  void selection.position.longitude;
+  void selection.ownedByBinnacle;
+  void writeBlocked;
+  void busy;
   confirmingNavigate = false;
   confirmingDelete = false;
 });
@@ -199,7 +212,7 @@ function measure(item: NormalizedItem): string {
         title="Start navigating to this place"
         bind:this={navigateTrigger}
         onclick={armNavigate}
-        disabled={writeBlocked}
+        disabled={busy || writeBlocked || routeBusy}
       >
         <Navigation size={16} aria-hidden="true" />
         Navigate here
@@ -211,7 +224,7 @@ function measure(item: NormalizedItem): string {
         class="btn btn-ghost"
         title="Save this place as a waypoint"
         onclick={onSaveWaypoint}
-        disabled={writeBlocked}
+        disabled={busy || writeBlocked || waypointBusy}
       >
         <MapPin size={16} aria-hidden="true" />
         Save as waypoint
@@ -236,9 +249,11 @@ function measure(item: NormalizedItem): string {
       </button>
     {/if}
   </div>
-  {#if selection.ownedByBinnacle && writeBlocked}
+  {#if writeBlocked && (selection.ownedByBinnacle || onSaveWaypoint || onNavigateHere)}
     <WriteAccessNote
-      message="Read and write access is needed to edit or delete this personal note."
+      message={selection.ownedByBinnacle
+        ? 'Read and write access is needed to navigate, save a waypoint, or change this personal note.'
+        : 'Read and write access is needed to navigate or save a waypoint.'}
       requesting={requestingWriteAccess}
       onRequest={onRequestWriteAccess}
       outcome={writeOutcome}
@@ -252,7 +267,7 @@ function measure(item: NormalizedItem): string {
       onCancel={() => cancelAction('navigate')}
     />
   {/if}
-  {#if confirmingDelete && onDelete}
+  {#if confirmingDelete && selection.ownedByBinnacle && onDelete && !busy && !writeBlocked}
     <InlineConfirm
       question="Delete this personal note?"
       onConfirm={onDelete}

@@ -104,6 +104,9 @@ describe('AlarmsPanel notification actions', () => {
 
   it('shows actions when the server explicitly enables them', () => {
     const body = renderAlert({ canSilence: true, canAcknowledge: true });
+    const messageId = body.match(/class="alert-message[^"]*" id="([^"]+)"/)?.[1];
+    expect(messageId).toBeTruthy();
+    expect(body.split(`aria-describedby="${messageId}"`)).toHaveLength(3);
     expect(body).toMatch(ACTION_BUTTON('Silence'));
     expect(body).toMatch(ACTION_BUTTON('Acknowledge'));
   });
@@ -177,9 +180,11 @@ describe('AlarmsPanel bulk actions', () => {
         notifications: multiAlertStore(2, bothActionable),
       },
     );
-    expect(body).toMatch(/title="Stop the sound of every alert at once"[^>]*disabled/);
     expect(body).toMatch(
-      /title="Mark every alert as seen without resolving its condition"[^>]*disabled/,
+      /title="Silence all eligible alerts\. Emergencies cannot be silenced\."[^>]*disabled/,
+    );
+    expect(body).toMatch(
+      /title="Mark eligible alerts as seen without resolving their conditions"[^>]*disabled/,
     );
   });
 });
@@ -296,6 +301,10 @@ describe('AlarmsPanel shallow water section', () => {
     expect(busy).toMatch(new RegExp(`${PUBLISH_BUTTON_TITLE}[^>]*disabled`));
     expect(busy).toContain('Publishing the depth zone to the server…');
     const pathless = renderPanel({}, withPublish({ winningPath: undefined }));
+    expect(pathless).toContain('Publishing needs a depth source on the boat.');
+    const noLimit = renderPanel({}, withPublish({ effectiveLimitMeters: 0 }));
+    expect(noLimit).toContain('Set a depth limit above zero before publishing.');
+    expect(noLimit).toMatch(new RegExp(`${PUBLISH_BUTTON_TITLE}[^>]*disabled`));
     expect(pathless).toMatch(new RegExp(`${PUBLISH_BUTTON_TITLE}[^>]*disabled`));
   });
 

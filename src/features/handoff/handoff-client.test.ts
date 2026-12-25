@@ -20,6 +20,7 @@ describe('handoff client', () => {
       jsonResponse(200, {
         'handoff-abc-123': snapshot,
         'handoff-bad': { id: 'x' },
+        'handoff-wrong-id': snapshot,
         unrelated: { keep: 'out' },
       }),
     );
@@ -31,6 +32,20 @@ describe('handoff client', () => {
     ];
     expect(url).toBe('http://sk/signalk/v1/applicationData/global/signalk-binnacle/1.0.0');
     expect(new Headers(init.headers).get('Authorization')).toBe('Bearer tok');
+  });
+
+  it('round-trips a multiline note through the patch and the shared document', async () => {
+    const note = { ...snapshot, note: 'Wind building.\nWatch the shoal.' };
+    const document: Record<string, unknown> = {};
+    const store = client(async (_url, init) => {
+      if (init?.body) {
+        const [patch] = JSON.parse(String(init.body));
+        document[patch.path.slice(1)] = patch.value;
+      }
+      return jsonResponse(200, document);
+    });
+    expect(await store.post(note)).toBe(true);
+    expect(await store.load()).toEqual({ state: 'ok', snapshots: [note] });
   });
 
   it('reports unavailable on a failed or unreachable read', async () => {

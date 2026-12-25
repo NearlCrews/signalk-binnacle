@@ -9,8 +9,11 @@ import {
   formatMonthDay,
   formatNm,
   knotsToMetersPerSecond,
+  MINUTE_MS,
   metersPerSecondToKnots,
   PLACEHOLDER,
+  parseLocalMinute,
+  toLocalInputValue,
   type UnitsSelection,
 } from '$shared/lib';
 import { crossesLocalMidnight, etaSeconds, isAfterDark, plannedArrivalMs } from '$shared/nav';
@@ -68,15 +71,21 @@ const boundedPlanningSpeed = $derived(
 
 // The editable departure. Component state seeded to now on each mount, deliberately never
 // persisted: a stale date silently carried between unrelated plans would skew every arrival.
-function toLocalInputValue(epochMs: number): string {
-  const at = new Date(epochMs);
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
+const departureHintId = $props.id();
+const currentMinute = () => Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS;
+const initialMinute = currentMinute();
+let referenceMinute = $state(initialMinute);
+let departureLocal = $state(toLocalInputValue(initialMinute));
+
+function useCurrentTime(): void {
+  referenceMinute = currentMinute();
+  departureLocal = toLocalInputValue(referenceMinute);
 }
-let departureLocal = $state(toLocalInputValue(Date.now()));
+
 const departureMs = $derived.by(() => {
-  const parsed = new Date(departureLocal).getTime();
-  return Number.isFinite(parsed) ? parsed : undefined;
+  // Preserve the actual instant when the current local minute repeats in autumn.
+  if (departureLocal === toLocalInputValue(referenceMinute)) return referenceMinute;
+  return parseLocalMinute(departureLocal);
 });
 
 // Each leg's distance, bearing, and the cumulative distance to reach that leg's end waypoint, so the
@@ -100,6 +109,7 @@ const workingDistanceMeters = $derived(workingLegs.at(-1)?.cumulativeMeters ?? 0
 const workingDistanceNm = $derived(formatNm(workingDistanceMeters));
 // The whole-passage duration at the planning speed. Named a duration, never bare "Time".
 const totalDuration = $derived.by(() => {
+  if (!workingLegs.length) return null;
   const seconds = etaSeconds(workingDistanceMeters, planSpeedMps);
   return seconds === undefined ? null : formatDurationParts(seconds);
 });
@@ -108,7 +118,7 @@ const totalDuration = $derived.by(() => {
 // overnight arrival cannot read earlier than the departure. Planned only: the live route ETA on
 // the nav strip is a different, separately labeled number.
 function arrivalText(cumulativeMeters: number): string {
-  if (departureMs === undefined) return PLACEHOLDER;
+  if (departureMs === undefined || !workingLegs.length) return PLACEHOLDER;
   const at = plannedArrivalMs(departureMs, cumulativeMeters, planSpeedMps);
   if (at === undefined) return PLACEHOLDER;
   const clock = formatClockTime(at);
@@ -193,10 +203,24 @@ const forecastContext = $derived(routeForecastContext(weatherGrid, weatherStatus
     class="input"
     type="datetime-local"
     bind:value={departureLocal}
-    aria-label="Planned departure date and time, used for the arrival clock times"
+    aria-label="Departure date and time"
+    aria-describedby={departureHintId}
+    aria-invalid={departureMs === undefined ? true : undefined}
   >
   <span class="field-row-unit"></span>
 </label>
+<div class="action-note action-note--wrap">
+  <p class="muted-note" id={departureHintId} role="status">
+    {#if departureMs === undefined}
+      Enter a valid departure in this device's local time.
+    {:else if planSpeedMps <= 0}
+      Set a planning speed above zero to estimate arrivals.
+    {:else}
+      Times use this device's local time.
+    {/if}
+  </p>
+  <button type="button" class="btn btn-ghost" onclick={useCurrentTime}>Use current time</button>
+</div>
 {#snippet legBody(leg: (typeof workingLegs)[number])}
   {@const seconds = etaSeconds(leg.cumulativeMeters, planSpeedMps)}
   {@const forecast = legForecasts[leg.fromIndex]}

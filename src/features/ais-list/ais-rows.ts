@@ -20,6 +20,12 @@ export function aisKindLabel(kind: AisTargetKind): string | undefined {
   return undefined;
 }
 
+export const assessmentGaps: Record<UnassessedReason, string> = {
+  'course-unavailable': 'The target course is missing or stale.',
+  'motion-unknown': 'No fresh motion data has arrived from this target.',
+  'own-fix-lost': 'This boat needs fresh position, speed, and course data.',
+};
+
 export interface AisListRow {
   id: string;
   identifier: string;
@@ -68,14 +74,16 @@ export function buildAisRows(
   riskFilter: AisRiskFilter = 'all',
   unassessed: readonly UnassessedContact[] = [],
 ): AisListRow[] {
-  // The lookout's contact per target id, so a risky target reads in its severity color here, and
-  // its locally computed CPA and TCPA fill in when the provider publishes none.
   const risks = new Map<string, DangerContact>();
   for (const contact of contacts) risks.set(contact.id, contact);
   const unassessedById = new Map<string, UnassessedReason>();
   for (const contact of unassessed) unassessedById.set(contact.id, contact.reason);
   let rows = targets.map<AisListRow>((target) => {
     const risk = risks.get(target.id);
+    const unassessedReason = unassessedById.get(target.id);
+    // The list samples targets once a second. Use the live alarm's entire pass, even for a
+    // provider assessment, so its grade can never appear beside an older pair of values.
+    const pass = unassessedReason ? undefined : (risk ?? target);
     return {
       id: target.id,
       identifier: shortVesselId(target.id),
@@ -95,8 +103,8 @@ export function buildAisRows(
       cogRad: target.cogRad,
       headingRad: target.headingRad,
       shipTypeId: target.shipTypeId,
-      cpaMeters: target.cpaMeters ?? risk?.cpaMeters,
-      tcpaSeconds: target.tcpaSeconds ?? risk?.tcpaSeconds,
+      cpaMeters: pass?.cpaMeters,
+      tcpaSeconds: pass?.tcpaSeconds,
       aisClass: target.aisClass,
       lengthMeters: target.lengthMeters,
       beamMeters: target.beamMeters,
@@ -107,8 +115,8 @@ export function buildAisRows(
       offPosition: target.offPosition,
       navigationState: target.navigationState,
       severity: risk?.severity,
-      receding: risk?.receding,
-      unassessedReason: unassessedById.get(target.id),
+      receding: risk?.receding ?? (pass?.tcpaSeconds !== undefined && pass.tcpaSeconds <= 0),
+      unassessedReason,
     };
   });
   const normalizedQuery = query.trim().toLocaleLowerCase();

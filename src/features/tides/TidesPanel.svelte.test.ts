@@ -117,7 +117,7 @@ describe('TidesPanel', () => {
     expect(body).toContain(
       'Pass tide did not load. Showing the last accepted reading from Harbor tide.',
     );
-    expect(body).toContain('Retry');
+    expect(body).toContain('Retry loading tide and current predictions');
     expect(body).toContain('Harbor tide');
   });
 

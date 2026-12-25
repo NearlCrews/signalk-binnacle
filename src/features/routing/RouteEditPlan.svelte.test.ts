@@ -50,7 +50,17 @@ describe('RouteEditPlan', () => {
   });
 
   it('defaults the departure to now without persisting it', () => {
-    expect(renderPlan()).toContain('value="2026-08-10T23:00"');
+    const body = renderPlan();
+    expect(body).toContain('value="2026-08-10T23:00"');
+    expect(body).toContain('Use current time');
+    expect(body).toContain("Times use this device's local time.");
+  });
+
+  it('keeps arrival unavailable before a draft has a leg', () => {
+    const body = renderPlan({
+      working: { id: 'r1', name: 'Passage', waypoints: waypoints.slice(0, 1) },
+    });
+    expect(body.split('Planned arrival')[1]?.split('</dd>')[0]).toContain(PLACEHOLDER);
   });
 
   it('shows planned arrival clock times that recompute with the planning speed', () => {
@@ -89,6 +99,7 @@ describe('RouteEditPlan', () => {
 
   it('keeps every time unavailable at zero planning speed', () => {
     const body = renderPlan({ planningSpeed: speed(0) });
+    expect(body).toContain('Set a planning speed above zero');
     expect(body).toMatch(new RegExp(`Elapsed <span class="num[^"]*">${PLACEHOLDER}<`));
     const arrivals = body.match(/class="leg-arrive num[^"]*"[^>]*>([^<]*)</g) ?? [];
     expect(arrivals.length).toBeGreaterThan(0);

@@ -103,6 +103,26 @@ afterEach(() => {
 });
 
 describe('NavStrip stop', () => {
+  it('requires a fresh key press and lets Escape disarm Stop', () => {
+    const strip = mountStrip({}, true);
+    strip.tapStop();
+    const repeat = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    strip.stop().dispatchEvent(repeat);
+    expect(repeat.defaultPrevented).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    flushSync();
+    expect(strip.label()).toBe('Stop');
+    strip.tapStop();
+    strip.openSettings();
+    expect(strip.label()).toBe('Stop');
+    expect(strip.onStop).not.toHaveBeenCalled();
+  });
+
   it('invalidates a stop confirmation when the same-named course changes position', () => {
     const strip = mountStrip();
     strip.tapStop();

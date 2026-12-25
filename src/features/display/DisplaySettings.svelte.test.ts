@@ -41,6 +41,15 @@ describe('DisplaySettings', () => {
     expect(body).toContain('never reaches');
   });
 
+  it('offers one-tap dim recovery and explains automatic theme holds', () => {
+    expect(renderSettings()).not.toContain('Turn off dimming');
+    expect(renderSettings({ dim: 0.85 })).toContain('Turn off dimming');
+    expect(renderSettings({ autoTheme: true })).toContain('Waiting for a day or night signal');
+    expect(
+      renderSettings({ autoTheme: true, autoThemeSuspended: true, recommendedTheme: 'day' }),
+    ).toContain('Resume automatic theme');
+  });
+
   it('offers a direct theme choice with the current theme lit', () => {
     const body = renderSettings({ theme: 'dusk' });
     expect(body).toContain('aria-label="Theme"');

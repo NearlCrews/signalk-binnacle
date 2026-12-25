@@ -10,6 +10,9 @@
   flex-direction: column;
   gap: 0.3rem;
 }
+.saved > .action-note {
+  justify-content: space-between;
+}
 .saved > h3 {
   margin: 0;
 }
@@ -215,17 +218,38 @@
 /* The tappable two-line nav-list shared by the AIS targets and POI search panels: a column sort
    header over a list of cards, each a name (or icon-and-name) line above a wrapping line of mono
    readouts. One definition so the two list panels read as one family, every row is a full --control-size
-   touch target, and the sort segments may shrink rather than overflow the narrow dock. */
+   touch target. Switch to whole rows when a dock cannot fit a label and its direction arrow. */
 .nav-sort {
+  container: nav-sort / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
 }
 .nav-sort .segmented .btn {
-  /* A sort label (Distance) can be wider than its equal share of the narrow dock; let it shrink
-     rather than push the joined-segment border past the dock. */
-  min-inline-size: 0;
   gap: var(--space-1);
+  flex-wrap: wrap;
+}
+@container nav-sort (max-width: 18rem) {
+  .nav-sort .segmented {
+    flex-direction: column;
+  }
+  .nav-sort .segmented .btn {
+    flex: auto;
+    border-radius: 0;
+  }
+  .nav-sort .segmented .btn + .btn {
+    border-inline-start-style: solid;
+    border-inline-start-width: 1px;
+    border-block-start: 0;
+  }
+  .nav-sort .segmented .btn:first-child {
+    border-start-start-radius: var(--radius-md);
+    border-start-end-radius: var(--radius-md);
+  }
+  .nav-sort .segmented .btn:last-child {
+    border-end-start-radius: var(--radius-md);
+    border-end-end-radius: var(--radius-md);
+  }
 }
 .nav-list {
   display: flex;

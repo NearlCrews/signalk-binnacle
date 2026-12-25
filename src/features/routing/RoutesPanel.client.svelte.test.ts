@@ -145,6 +145,19 @@ describe('RoutesPanel stop', () => {
     expect(panel.questions()).toEqual(['Stop navigating Passage?']);
   });
 
+  it('drops a navigation question when another station changes the route or starts it', () => {
+    const panel = mountPanel();
+    panel.clickLabel('Start navigation on route');
+    panel.props.routes = [route, { ...spare, waypoints: [...spare.waypoints].reverse() }];
+    flushSync();
+    expect(panel.question()).toBeUndefined();
+    panel.clickLabel('Start navigation on route');
+    panel.props.activeId = spare.id;
+    flushSync();
+    expect(panel.question()).toBeUndefined();
+    expect(panel.props.onActivate).not.toHaveBeenCalled();
+  });
+
   it('drops the question when navigation stops from somewhere else', () => {
     const panel = mountPanel();
     panel.armStop();
@@ -168,6 +181,33 @@ describe('RoutesPanel stop', () => {
 });
 
 describe('RoutesPanel confirmations', () => {
+  it('keeps a single read in flight when the navigator refreshes the saved list', () => {
+    const panel = mountPanel();
+    panel.click('Refresh list');
+    expect(panel.props.onRetry).toHaveBeenCalledOnce();
+    panel.props.loadState = 'loading';
+    flushSync();
+    panel.click('Refresh list');
+    expect(panel.props.onRetry).toHaveBeenCalledOnce();
+    expect(panel.target.textContent).toContain('Refreshing routes…');
+  });
+
+  it('recovers a blank passage departure without starting navigation', () => {
+    const panel = mountPanel();
+    panel.openMenu('Passage');
+    panel.click('View passage plan');
+    const departure = panel.target.querySelector<HTMLInputElement>('input[type="datetime-local"]');
+    if (!departure) throw new Error('Missing departure input');
+    departure.value = '';
+    departure.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    expect(departure.getAttribute('aria-invalid')).toBe('true');
+    panel.click('Use current time');
+    expect(departure.value).toBeTruthy();
+    expect(departure.hasAttribute('aria-invalid')).toBe(false);
+    expect(panel.props.onActivate).not.toHaveBeenCalled();
+  });
+
   it('expands a minimized draft before asking to discard it on close', () => {
     const onClose = vi.fn();
     const panel = mountPanel({ working: route, onClose });
@@ -206,6 +246,86 @@ describe('RoutesPanel confirmations', () => {
 });
 
 describe('RoutesPanel naming', () => {
+  it.each([route, spare])(
+    'offers navigation after saving $name only if it is inactive',
+    async (working) => {
+      let settle!: (saved: boolean) => void;
+      const onSave = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)));
+      const panel = mountPanel({ working, onSave });
+      panel.click('Save');
+      panel.submitNameForm();
+      expect(onSave).toHaveBeenCalledOnce();
+      // A successful save removes the draft and refreshes the list before it resolves.
+      panel.props.working = undefined;
+      panel.props.routes = [route, spare];
+      flushSync();
+      settle(true);
+      await tick();
+      if (working.id === route.id) {
+        expect(panel.question()).toBeUndefined();
+        expect(panel.hasStopControl()).toBe(true);
+      } else {
+        expect(panel.question()).toContain('Start navigation on Return?');
+      }
+      expect(panel.props.onActivate).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps a rename draft when a different route disappears', () => {
+    const panel = mountPanel({ onRename: vi.fn(async () => true) });
+    panel.openMenu('Return');
+    panel.click('Rename route');
+    const input = panel.nameForm()?.querySelector('input');
+    if (!input) throw new Error('Missing rename input');
+    input.value = 'Inlet';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    panel.props.routes = [spare];
+    flushSync();
+    expect(panel.nameForm()?.querySelector('input')?.value).toBe('Inlet');
+    expect(panel.props.onRename).not.toHaveBeenCalled();
+  });
+
+  it('releases Refresh list when a reconnect removes a route being renamed', () => {
+    const panel = mountPanel({ onRename: vi.fn(async () => true) });
+    panel.openMenu('Return');
+    panel.click('Rename route');
+    expect(panel.nameForm()).not.toBeNull();
+    panel.click('Refresh list');
+    expect(panel.props.onRetry).not.toHaveBeenCalled();
+    panel.props.routes = [route];
+    flushSync();
+    expect(panel.nameForm()).toBeNull();
+    panel.click('Refresh list');
+    expect(panel.props.onRetry).toHaveBeenCalledOnce();
+    panel.props.routes = [route, spare];
+    flushSync();
+    expect(panel.nameForm()).toBeNull();
+    expect(panel.props.onRename).not.toHaveBeenCalled();
+  });
+
+  it('keeps a removed passage plan closed if its id returns', () => {
+    const panel = mountPanel();
+    panel.openMenu('Return');
+    panel.click('View passage plan');
+    expect(panel.target.querySelector('input[type="datetime-local"]')).not.toBeNull();
+    panel.props.routes = [route];
+    flushSync();
+    panel.props.routes = [route, spare];
+    flushSync();
+    expect(panel.target.querySelector('input[type="datetime-local"]')).toBeNull();
+  });
+
+  it('leaves name entry when editing ends from the chart strip', () => {
+    const panel = mountPanel({ working: route });
+    panel.click('Save');
+    expect(panel.nameForm()).not.toBeNull();
+    panel.props.working = undefined;
+    flushSync();
+    panel.props.working = spare;
+    flushSync();
+    expect(panel.nameForm()).toBeNull();
+  });
+
   it('keeps the name form and its entered name when the save is refused', async () => {
     const onSave = vi.fn(async () => false);
     const panel = mountPanel({ working: route, onSave });

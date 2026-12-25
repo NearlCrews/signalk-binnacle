@@ -6,6 +6,7 @@ import {
   fetchRecentEntries,
   type LogbookAvailability,
   type LogbookEntry,
+  logText,
   MAX_LOGBOOK_TEXT_LENGTH,
   MAX_RECENT_ENTRIES,
 } from './logbook-client';
@@ -147,9 +148,11 @@ export function createLogbookController(deps: LogbookDeps): LogbookController {
   const addEntry = withBusy(async (text: string): Promise<boolean> => {
     error = undefined;
     refused = false;
-    const cleaned = cleanTruncatedText(text, MAX_LOGBOOK_TEXT_LENGTH);
+    const cleaned = logText(text);
     if (!cleaned) {
-      error = 'Enter the log text first.';
+      error = text.trim()
+        ? 'Check the entry for unsupported characters or extra text.'
+        : 'Enter the log text first.';
       return false;
     }
     const submittedOffer = suggestion;

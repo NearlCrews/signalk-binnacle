@@ -96,6 +96,28 @@ afterEach(() => {
 });
 
 describe('TracksPanel save naming', () => {
+  it.each(['Save', 'Save as route'])('drops the %s name only after confirmed discard', (action) => {
+    const panel = mountPanel(vi.fn(async () => true));
+    panel.click(action);
+    panel.click('Discard');
+    const cancel = panel.target.querySelector<HTMLButtonElement>(
+      '.confirm button:not(.btn-danger)',
+    );
+    if (!cancel) throw new Error('Missing discard cancellation');
+    cancel.click();
+    flushSync();
+    expect(panel.nameInput()).not.toBeNull();
+    panel.click('Discard');
+    const discard = panel.target.querySelector<HTMLButtonElement>('.confirm button.btn-danger');
+    if (!discard) throw new Error('Missing discard confirmation');
+    discard.click();
+    flushSync();
+    expect(panel.nameInput()).toBeNull();
+    expect(panel.props.recorder.clear).toHaveBeenCalledOnce();
+    expect(panel.props.onSave).not.toHaveBeenCalled();
+    expect(panel.props.onSaveAsRoute).not.toHaveBeenCalled();
+  });
+
   it('keeps the name form and the entered name when the save fails', async () => {
     let settle!: (saved: boolean) => void;
     const onSave = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)));
@@ -190,6 +212,21 @@ describe('TracksPanel cancellation focus', () => {
       expect(panel.props.onTrackHome).not.toHaveBeenCalled();
     },
   );
+
+  it('never offers both discard and retrace at once', () => {
+    const panel = mountPanel(vi.fn(async () => true));
+    panel.click('Discard');
+    panel.click('Retrace track');
+    expect(panel.target.querySelectorAll('.confirm')).toHaveLength(1);
+    expect(panel.target.querySelector('.confirm')?.textContent).toContain('Start retrace');
+    panel.click('Discard');
+    expect(panel.target.querySelectorAll('.confirm')).toHaveLength(1);
+    expect(panel.target.querySelector('.confirm')?.textContent).toContain(
+      'Discard the current track?',
+    );
+    expect(panel.props.recorder.clear).not.toHaveBeenCalled();
+    expect(panel.props.onTrackHome).not.toHaveBeenCalled();
+  });
 
   it('returns a canceled saved-track delete to the recreated Delete control', async () => {
     const panel = mountPanel(

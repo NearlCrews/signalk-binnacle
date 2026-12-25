@@ -32,6 +32,11 @@ const dimPercent = $derived(`${formatPercent(controller.dim)}%`);
       oninput={(e) => controller.setDim(Number(e.currentTarget.value))}
     >
   </div>
+  {#if controller.dim > 0}
+    <button type="button" class="btn btn-ghost" onclick={() => controller.setDim(0)}>
+      Turn off dimming
+    </button>
+  {/if}
   <p class="muted-note muted-note--xs">
     Darkens the screen below the display's lowest backlight for a night watch. It never reaches full
     black, so alarms stay visible.
@@ -53,10 +58,7 @@ const dimPercent = $derived(`${formatPercent(controller.dim)}%`);
       </button>
     {/each}
   </div>
-  <p class="muted-note muted-note--xs">
-    Night shows red on black to protect night vision. The toolbar theme button switches the same
-    setting.
-  </p>
+  <p class="muted-note muted-note--xs">Night shows red on black to protect night vision.</p>
 </section>
 
 <section class="panel-section" aria-label="Automatic theme">
@@ -89,6 +91,21 @@ const dimPercent = $derived(`${formatPercent(controller.dim)}%`);
   {#if controller.autoThemeSuspended}
     <p class="muted-note" role="status">
       Paused for your theme choice. Auto resumes at the next day-night change.
+    </p>
+    {#if controller.recommendedTheme}
+      <button
+        type="button"
+        class="btn btn-ghost"
+        onclick={() => {
+          if (controller.recommendedTheme) controller.setTheme(controller.recommendedTheme);
+        }}
+      >
+        Resume automatic theme
+      </button>
+    {/if}
+  {:else if controller.autoTheme && !controller.recommendedTheme}
+    <p class="muted-note" role="status">
+      Waiting for a day or night signal or a position fix. Your current theme stays on.
     </p>
   {/if}
 </section>

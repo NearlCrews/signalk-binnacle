@@ -71,6 +71,27 @@ describe('fetchRecentEntries', () => {
     await fetchRecentEntries(ORIGIN, 'tok', 1);
     expect(mock.mock.calls.at(-1)?.[0]).toBe(`${LOGS_URL}/${days.at(-1)}`);
   });
+  it('reads each listed day once and preserves line breaks through a write and read', async () => {
+    const text = 'Fog.\nRadar watch started.';
+    const fetch = stubFetch({ ok: true, status: 201 });
+    expect(await createLogEntry(ORIGIN, 'tok', text)).toBe('ok');
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body)).text).toBe(text);
+    const read = stubFetch((url) => ({
+      ok: true,
+      body:
+        url === LOGS_URL
+          ? ['2026-08-29', '2026-08-30', '2026-08-30']
+          : [{ datetime: '2026-08-30T09:00:00.000Z', text }],
+    }));
+    const result = await fetchRecentEntries(ORIGIN, 'tok');
+    expect(result).toMatchObject({ state: 'ok', entries: [{ text }, { text }] });
+    expect(read.mock.calls.map(([url]) => url)).toEqual([
+      LOGS_URL,
+      `${LOGS_URL}/2026-08-29`,
+      `${LOGS_URL}/2026-08-30`,
+    ]);
+  });
+
   it('reads only the newest logged days and merges their entries newest first', async () => {
     const mock = stubFetch((url) => {
       if (url === LOGS_URL) {

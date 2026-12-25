@@ -109,6 +109,15 @@ describe('measurement coordinate controls', () => {
       expect(measure.vertices[1].position.latitude).toBe(43.5);
       click('Undo');
       expect(measure.vertices[1].position.latitude).toBe(43);
+      const input = target.querySelector<HTMLInputElement>('input[aria-label^="Latitude"]');
+      expect(Number(input?.value)).toBe(43);
+      measure.armMove();
+      measure.previewSelected({ latitude: 43.75, longitude: -83 });
+      flushSync();
+      expect(Number(input?.value)).toBe(43);
+      measure.commitMove();
+      flushSync();
+      expect(Number(input?.value)).toBe(43.75);
     } finally {
       await unmount(component);
       target.remove();

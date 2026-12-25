@@ -73,6 +73,29 @@ function mountPanel(overrides: Partial<ComponentProps<typeof PoiSearchPanel>> = 
 }
 
 describe('PoiSearchPanel reactive results', () => {
+  it('keeps a manual sort and returns focus after clearing a search with no matches', () => {
+    const panel = mountPanel();
+    panel.setNotes(places);
+    flushSync();
+    const find = (text: string) =>
+      [...panel.target.querySelectorAll('button')].find((button) =>
+        button.textContent?.trim().startsWith(text),
+      );
+    find('Category')?.click();
+    flushSync();
+    expect(panel.target.textContent).not.toContain('Results are sorted by name');
+    const search = panel.target.querySelector<HTMLInputElement>('input[type="search"]');
+    if (!search) throw new Error('Missing place search field');
+    search.value = 'no match';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    expect(panel.rowNames()).toEqual([]);
+    find('Clear search')?.click();
+    flushSync();
+    expect(panel.rowNames()).toHaveLength(2);
+    expect(document.activeElement).toBe(search);
+  });
+
   it('retries failed current-view results without requiring chart movement', () => {
     const onRetry = vi.fn();
     const panel = mountPanel({ viewState: { phase: 'error', offline: false }, onRetry });

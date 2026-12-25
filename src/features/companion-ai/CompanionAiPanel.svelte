@@ -59,15 +59,20 @@ onDestroy(() => {
         signalk-openrouter-companion from the Signal K App Store.
       </p>
       <div class="panel-controls">
-        <button type="button" class="btn btn-ghost" onclick={() => void controller.refresh()}>
-          Check again
+        <button
+          type="button"
+          class="btn btn-ghost"
+          disabled={controller.loading}
+          onclick={() => void controller.refresh()}
+        >
+          {controller.loading ? 'Checking…' : 'Check again'}
         </button>
       </div>
     </section>
   {:else}
     <section class="panel-section" aria-label="Latest reports">
       <h3 class="caps-label">Latest reports</h3>
-      {#if controller.availability === 'unavailable'}
+      {#if controller.availability === 'unavailable' && !controller.loading}
         <LoadNote
           state="error"
           message="Companion reports could not be loaded. Anything already received stays listed below."
@@ -75,7 +80,7 @@ onDestroy(() => {
           retryName="companion reports"
         />
       {/if}
-      {#if controller.loading && controller.reports.length === 0}
+      {#if controller.loading}
         <p class="muted-note" role="status">Checking for companion reports…</p>
       {:else if controller.reports.length === 0 && controller.availability === 'available'}
         <p class="muted-note">
@@ -119,7 +124,12 @@ onDestroy(() => {
       {/if}
       {#if controller.availability === 'available'}
         <div class="panel-controls">
-          <button type="button" class="btn btn-ghost" onclick={() => void controller.refresh()}>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            disabled={controller.loading}
+            onclick={() => void controller.refresh()}
+          >
             Refresh reports
           </button>
         </div>

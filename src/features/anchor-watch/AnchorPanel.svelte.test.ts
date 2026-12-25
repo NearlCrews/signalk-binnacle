@@ -22,6 +22,7 @@ function renderPanel(
   safetyDepth: DepthReading = NO_DEPTH,
   auth: AuthController = { writeBlocked: false } as AuthController,
   extras: {
+    depthUnit?: 'ft' | 'm';
     anchor?: Record<string, unknown>;
     audioState?: AlarmAudioState;
     batteryNote?: string;
@@ -55,7 +56,10 @@ function renderPanel(
         lengthMeters: undefined,
         ...extras.vessel,
       } as unknown as OwnVessel,
-      units: { mode, profile: resolveUnits(mode) } as UnitsStore,
+      units: {
+        mode,
+        profile: { ...resolveUnits(mode), depth: extras.depthUnit ?? resolveUnits(mode).depth },
+      } as UnitsStore,
       audioState: extras.audioState ?? 'ready',
       onDrop: vi.fn(),
       onRaise: vi.fn(),
@@ -89,6 +93,40 @@ describe('AnchorPanel', () => {
     expect(html).toContain('Depth (Surface)');
     expect(html).toContain('title="Depth below the surface"');
     expect(html).toContain('9.0');
+  });
+
+  it.each([
+    ['metric', 'ft', '29.5', 'meters'],
+    ['imperial', 'm', '9.0', 'feet'],
+  ] as const)(
+    'keeps the depth number and label together with %s length and %s depth',
+    (mode, depthUnit, value, radiusUnit) => {
+      const html = renderPanel(
+        mode,
+        {
+          meters: 9,
+          source: 'surface',
+          path: 'environment.depth.belowSurface',
+          stale: false,
+        },
+        NO_DEPTH,
+        undefined,
+        { depthUnit },
+      );
+      expect(html).toContain(
+        `<span class="num">${value}</span><span class="unit">${depthUnit}</span>`,
+      );
+      expect(html).toContain(`Watch radius in ${radiusUnit}`);
+    },
+  );
+
+  it('explains the swing action without relying on a mouse tooltip', () => {
+    expect(renderPanel('metric')).toContain('Drop the anchor to measure the current swing.');
+    expect(
+      renderPanel('metric', NO_DEPTH, NO_DEPTH, undefined, {
+        anchor: { watching: true, mode: 'server', fixLost: true },
+      }),
+    ).toContain('A fresh GPS fix is needed');
   });
 
   it('holds out no depth value once the reading goes stale', () => {

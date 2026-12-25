@@ -1,4 +1,6 @@
 <script lang="ts">
+import { preventRepeatActivation } from './focus';
+
 interface Props {
   // The resting words and the confirm question that replaces them once armed (ConfirmArm owns the
   // armed state and its timeout).
@@ -24,7 +26,10 @@ const { label, armedLabel, armed, tone, disabled = false, onclick, onkeydown }: 
   data-reserve={armed ? label : armedLabel}
   {disabled}
   {onclick}
-  {onkeydown}
+  onkeydown={(event) => {
+    preventRepeatActivation(event);
+    if (!event.defaultPrevented) onkeydown?.(event);
+  }}
 >
   <span>{armed ? armedLabel : label}</span>
 </button>

@@ -7,6 +7,16 @@ panels distinguish loading, retained-data refresh, empty results, and failure.
 Navigation output is advisory. Confirm the destination, route, chart coverage, weather age, tide
 source, and surrounding traffic before relying on it.
 
+## Finding a tool
+
+Open **Menu** and type in **Filter menu**. Try `safety ais` for nearby vessels or `text size`
+for Display. Filtering also works while you customize the toolbar. A dimmed tool still explains
+what it needs when you tap it.
+
+With the menu open, press `/` to focus the filter. Press Down Arrow to move to the results,
+then Enter to choose a tool. Escape clears a focused filter before it closes the menu.
+The next time you open the menu, all groups are visible again.
+
 ## Chart
 
 - **Center on boat** moves the chart to the latest vessel position. It is disabled while the chart is
@@ -78,6 +88,9 @@ source, and surrounding traffic before relying on it.
   See the [Offline charts guide](offline-charts.md).
 
 ## Navigate
+
+Use **Refresh list** to see saved routes, waypoints, or tracks from another station.
+When planning a passage, **Use current time** resets the departure to the local minute.
 
 - **Routes** loads Signal K route resources independently of the live WebSocket. Creating, editing,
   importing, reversing, deleting, activating, stopping, skipping, and chart-side route actions
@@ -391,7 +404,8 @@ source, and surrounding traffic before relying on it.
   choice until the next boundary), the bright-sun chart contrast for direct sunlight, and the
   interface text size from 100 to 130 percent with controls no smaller than 44 px. All five travel
   with the active profile. With auto theme off, sunset raises a one-time offer to switch to the
-  night theme.
+  night theme. **Turn off dimming** clears the dim level. When a manual theme pauses automation
+  and the display has a recommendation, **Resume automatic theme** applies it immediately.
 - **Night mode** (bar label: Night) goes straight to the night-red theme in one tap, never through
   dusk's brighter palette, and is lit while night-red is on. Turning it off returns to the lighter
   theme last in use on this device (Dusk until one is known). It can be pinned to the bar; Display

@@ -61,6 +61,18 @@ describe('WeatherConditions recovery', () => {
     return { state, load, target };
   }
 
+  it('retries stale warnings without refetching conditions', async () => {
+    const test = setup(false, { ...point(false), warningAvailability: 'stale' });
+    await vi.waitFor(() => expect(test.target.textContent).toContain('Retry'));
+    const retry = [...test.target.querySelectorAll('button')].find(
+      (button) => button.getAttribute('aria-label') === 'Retry weather warnings',
+    );
+    if (!retry) throw new Error('Missing retry');
+    retry.click();
+    await vi.waitFor(() => expect(test.target.textContent).toContain('No active warnings'));
+    expect(test.load).toHaveBeenCalledOnce();
+  });
+
   it('offers Retry for ordinary resolved endpoint failures', async () => {
     const test = setup();
     await vi.waitFor(() =>

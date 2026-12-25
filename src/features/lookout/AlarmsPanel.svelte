@@ -43,6 +43,7 @@ import {
   ConfirmArm,
   Disclosure,
   InlineConfirm,
+  preventRepeatActivation,
   restoreFocusAfterCancel,
   SlideOver,
   UnitField,
@@ -152,6 +153,7 @@ const {
 const t = $derived(thresholds.value);
 const displayUnits = $derived(units.profile);
 const depthUnits = $derived(depthMode(units.profile));
+const alertListId = $props.id();
 const alerts = $derived(notifications.list());
 const pendingActions = $state<Record<string, boolean>>({});
 const pendingCount = $derived(Object.keys(pendingActions).length);
@@ -208,6 +210,14 @@ const serverShallowBound = $derived(shallow?.serverLimitMeters);
 const publishArm = new ConfirmArm();
 onDestroy(() => publishArm.disarm());
 
+const publishHintId = `${alertListId}-publish`;
+const publishHint = $derived(
+  shallow?.publish?.winningPath === undefined
+    ? 'Publishing needs a depth source on the boat.'
+    : shallow.publish.effectiveLimitMeters <= 0
+      ? 'Set a depth limit above zero before publishing.'
+      : undefined,
+);
 const publishContext = $derived(
   JSON.stringify([
     shallow?.publish?.winningPath,
@@ -363,7 +373,7 @@ const listHasActions = $derived(
           <button
             type="button"
             class="btn btn-ghost"
-            title="Stop the sound of every alert at once"
+            title="Silence all eligible alerts. Emergencies cannot be silenced."
             onclick={() => runBulkAction('silence-all')}
             disabled={auth.writeBlocked || pendingCount > 0}
           >
@@ -374,7 +384,7 @@ const listHasActions = $derived(
           <button
             type="button"
             class="btn btn-ghost"
-            title="Mark every alert as seen without resolving its condition"
+            title="Mark eligible alerts as seen without resolving their conditions"
             onclick={() => runBulkAction('acknowledge-all')}
             disabled={auth.writeBlocked || pendingCount > 0}
           >
@@ -383,7 +393,8 @@ const listHasActions = $derived(
         {/if}
       </div>
     {/if}
-    {#each alerts as n (n.path)}
+    {#each alerts as n, index (n.path)}
+      {@const messageId = `${alertListId}-${index}`}
       {@const time = localTime(n.timestamp)}
       {@const acknowledgedTime = localTime(n.acknowledgedAt)}
       <div class="alert-row card-frame">
@@ -395,7 +406,7 @@ const listHasActions = $derived(
           >{stateLabel(n.state)}</span
         >
         <div class="alert-main">
-          <span class="alert-message">{notificationLabel(n)}</span>
+          <span class="alert-message" id={messageId}>{notificationLabel(n)}</span>
           {#if time}
             <span class="alert-time muted-note">{time}</span>
           {/if}
@@ -413,6 +424,7 @@ const listHasActions = $derived(
                 type="button"
                 class="btn btn-ghost"
                 title="Stop the sound now"
+                aria-describedby={messageId}
                 onclick={() => runAction('silence', n)}
                 disabled={auth.writeBlocked || bulkPending || pendingActions[n.path]}
               >
@@ -430,6 +442,7 @@ const listHasActions = $derived(
                 type="button"
                 class="btn btn-ghost"
                 title="Mark as seen without resolving the condition"
+                aria-describedby={messageId}
                 onclick={() => runAction('acknowledge', n)}
                 disabled={auth.writeBlocked || bulkPending || pendingActions[n.path]}
               >
@@ -742,16 +755,18 @@ const listHasActions = $derived(
         type="button"
         class="btn btn-ghost publish"
         title="Write the current shallow limit to the server's depth zones"
+        onkeydown={preventRepeatActivation}
+        aria-describedby={publishHint ? publishHintId : undefined}
         onclick={tapPublish}
-        disabled={auth.writeBlocked ||
-          zonePublish.busy ||
-          zonePublish.winningPath === undefined ||
-          zonePublish.effectiveLimitMeters <= 0}
+        disabled={auth.writeBlocked || zonePublish.busy || publishHint !== undefined}
       >
         {publishArm.armed
           ? `Publish a depth alarm below ${formatLengthOr(zonePublish.effectiveLimitMeters, depthUnits)} ${lengthUnit(depthUnits)}?`
           : 'Publish to the boat'}
       </button>
+      {#if publishHint}
+        <p id={publishHintId} class="muted-note muted-note--xs">{publishHint}</p>
+      {/if}
       {#if zonePublish.busy}
         <p class="muted-note" role="status">Publishing the depth zone to the server…</p>
       {:else if zonePublish.outcome !== 'idle'}

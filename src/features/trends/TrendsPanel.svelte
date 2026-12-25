@@ -77,6 +77,9 @@ const sourceNote = $derived.by(() => {
   return retained ? 'Last 24 hours, with session fallback per chart.' : 'Session samples.';
 });
 
+const retryHistory = $derived(
+  controller.historyState === 'failed' || controller.historyState === 'partial',
+);
 const focused = $derived(controller.focusedId !== undefined);
 </script>
 
@@ -106,7 +109,8 @@ const focused = $derived(controller.focusedId !== undefined);
 
   {#if customizing && !focused}
     <p class="muted-note customize-copy">
-      Choose up to eight trends. Drag or use the arrow keys on a move handle to reorder.
+      Choose up to eight trends. Drag a handle, press its arrow keys, or use Reorder to move a
+      trend.
     </p>
     <TrendsCustomize {controller} />
   {:else}
@@ -122,10 +126,15 @@ const focused = $derived(controller.focusedId !== undefined);
       </p>
     {/if}
     {#if controller.providerState === 'failed' || controller.providerState === 'absent'}
-      <button type="button" class="btn" onclick={onRetryProvider}>
-        {controller.providerState === 'failed'
+      <button
+        type="button"
+        class="btn"
+        onclick={onRetryProvider}
+        aria-label={controller.providerState === 'failed'
           ? 'Retry provider check'
-          : 'Check for provider again'}
+          : 'Check again for a history provider'}
+      >
+        {controller.providerState === 'failed' ? 'Retry' : 'Check again'}
       </button>
     {/if}
     {#if controller.hasProvider}
@@ -133,13 +142,10 @@ const focused = $derived(controller.focusedId !== undefined);
         type="button"
         class="btn"
         disabled={controller.loading}
+        aria-label={!controller.loading && retryHistory ? 'Retry history' : undefined}
         onclick={() => controller.refreshHistory()}
       >
-        {controller.loading
-          ? 'Refreshing history…'
-          : controller.historyState === 'failed' || controller.historyState === 'partial'
-            ? 'Retry history'
-            : 'Refresh history'}
+        {controller.loading ? 'Refreshing history…' : retryHistory ? 'Retry' : 'Refresh history'}
       </button>
     {/if}
 

@@ -18,10 +18,10 @@ import {
   lengthUnit,
   speedUnit,
 } from '$shared/lib';
-import type { ConnectionPhase } from '$shared/signalk';
+import { type ConnectionPhase, isConnectionOpen } from '$shared/signalk';
 import { SubViewHeader } from '$shared/ui';
 import AisStreamNote from './AisStreamNote.svelte';
-import { type AisListRow, aisKindLabel } from './ais-rows';
+import { type AisListRow, aisKindLabel, assessmentGaps } from './ais-rows';
 
 interface Props {
   // The row is recomputed live as the target moves, so the panel reads current data for as long
@@ -35,6 +35,9 @@ interface Props {
 
 const { row, units, connectionPhase, onBack, onLocate }: Props = $props();
 
+const detailsLabel = $derived(
+  isConnectionOpen(connectionPhase) ? 'Live target details' : 'Last known target details',
+);
 const kindTag = $derived(aisKindLabel(row.kind));
 </script>
 
@@ -75,8 +78,8 @@ const kindTag = $derived(aisKindLabel(row.kind));
     Show on chart
   </button>
 </section>
-<section class="panel-section" aria-label="Live target details">
-  <h3 class="caps-label">Live target details</h3>
+<section class="panel-section" aria-label={detailsLabel}>
+  <h3 class="caps-label">{detailsLabel}</h3>
   <dl class="detail-list">
     <div class="item">
       <dt>Identifier</dt>
@@ -107,7 +110,7 @@ const kindTag = $derived(aisKindLabel(row.kind));
     </div>
     <div class="item">
       <dt>Bearing</dt>
-      <dd>{formatBearingOr(row.bearingRad)}&deg;T</dd>
+      <dd>{formatBearingOr(row.bearingRad)}{row.bearingRad === undefined ? '' : '°T'}</dd>
     </div>
     {#if row.kind !== 'aton'}
       <div class="item">
@@ -177,11 +180,8 @@ const kindTag = $derived(aisKindLabel(row.kind));
   </dl>
   {#if row.unassessedReason}
     <p class="alert-note" role="status">
-      {row.unassessedReason === 'course-unavailable'
-        ? 'CPA is unavailable because the target course is missing or stale. This vessel may be moving and cannot be assessed for collision; assessment resumes automatically when its course returns.'
-        : row.unassessedReason === 'own-fix-lost'
-          ? 'CPA is unavailable because this boat has no fresh GPS fix, so no target can be assessed for collision. Assessment resumes automatically when the fix returns.'
-          : 'CPA is unavailable because no fresh motion data has arrived from this target. It cannot be assessed for collision; assessment resumes automatically when motion data returns.'}
+      Closest pass (CPA) is unavailable for this target. {assessmentGaps[row.unassessedReason]}
+      Assessment resumes automatically when the missing data returns.
     </p>
   {/if}
 </section>

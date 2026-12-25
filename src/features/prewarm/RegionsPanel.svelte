@@ -709,6 +709,7 @@ function chartLabel(id: string): string {
       writerState={controller.ttlWriterState}
       {adminAccess}
       {confirmingClear}
+      clearing={controller.clearing}
       {clearNote}
       {chartLabel}
       onCommitTtl={commitTtlDays}

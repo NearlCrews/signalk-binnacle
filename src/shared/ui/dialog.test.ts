@@ -63,6 +63,19 @@ describe('registerDismiss', () => {
     off();
   });
 
+  it('leaves a composing Escape to the input and consumes repeats without dismissing', () => {
+    const close = vi.fn();
+    const off = registerDismiss(close);
+    const composing = Object.assign(escapeEvent(), { isComposing: true });
+    fire(composing);
+    expect(composing.defaultPrevented).toBe(false);
+    const held = Object.assign(escapeEvent(), { repeat: true });
+    fire(held);
+    expect(held.defaultPrevented).toBe(true);
+    expect(close).not.toHaveBeenCalled();
+    off();
+  });
+
   it('ignores non-Escape keys and leaves them unconsumed', () => {
     const closed: string[] = [];
     const off = registerDismiss(() => closed.push('panel'));

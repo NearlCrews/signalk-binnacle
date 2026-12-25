@@ -28,7 +28,8 @@ For precise entry without dragging, open **Enter measurement coordinates**. Ente
 longitude in decimal degrees, then choose **Add measurement point** or **Move point to coordinates**
 for the selected point. Negative latitude means south, and negative longitude means west. **Add at
 chart center** adds the current chart center without needing a vessel fix. Coordinate edits use the
-same validation and Undo history as chart edits.
+same validation and Undo history as chart edits. The fields follow the selected point after a chart
+move or Undo. Previewing a drag leaves them unchanged until you finish the move.
 
 Press and hold or right-click a chart position before Measure is active, then choose **Measure from
 here** to start a fresh measurement at that exact position. Keyboard users can focus the chart and use

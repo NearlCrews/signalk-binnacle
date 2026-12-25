@@ -20,6 +20,12 @@ export const focusOnMountIf: Action<HTMLInputElement, boolean> = (node, conditio
   if (condition) focusOnMount(node);
 };
 
+// An operating system can repeat Enter while the first press is still held. A confirmation
+// needs a separate activation, even when its button replaces a different focused control.
+export function preventRepeatActivation(event: KeyboardEvent): void {
+  if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+}
+
 // Shift+Tab shares the same key value ('Tab') as Tab, so no shiftKey check is needed to detect
 // either direction.
 export function isTabKey(event: KeyboardEvent): boolean {
@@ -78,10 +84,10 @@ export const trapFocus: Action<HTMLElement, boolean> = (node, enabled) => {
     const last = focusable[focusable.length - 1];
     if (event.shiftKey && (document.activeElement === first || document.activeElement === node)) {
       event.preventDefault();
-      last.focus({ preventScroll: true });
+      last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {
       event.preventDefault();
-      first.focus({ preventScroll: true });
+      first.focus();
     }
   }
   node.addEventListener('keydown', onKeydown);
@@ -132,7 +138,7 @@ export const rovingFocus: Action<HTMLElement, string> = (node, selector) => {
     if (list.length === 0) return;
     event.preventDefault();
     const current = list.indexOf(document.activeElement as HTMLElement);
-    list[nextRovingIndex(event.key, current, list.length)]?.focus({ preventScroll: true });
+    list[nextRovingIndex(event.key, current, list.length)]?.focus();
   }
   node.addEventListener('keydown', onKeydown);
   return {

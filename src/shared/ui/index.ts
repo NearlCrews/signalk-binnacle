@@ -17,6 +17,7 @@ export {
   focusOnMount,
   isTabKey,
   nextRovingIndex,
+  preventRepeatActivation,
   type RovingKey,
   rovingFocus,
   trapFocus,

@@ -64,14 +64,30 @@ describe('NoteDetailPanel', () => {
     expect(wired).toMatch(/Save as waypoint\s*<\/button>/);
   });
 
-  it('disables the navigation actions without write access', () => {
+  it('disables navigation and offers access recovery even on a provider place', () => {
     const blocked = renderPanel({
+      selection: selection(false),
+      onRequestWriteAccess: vi.fn(),
       onNavigateHere: vi.fn(),
       onSaveWaypoint: vi.fn(),
       writeBlocked: true,
     });
+    expect(blocked).toContain('Request read and write access');
+    expect(blocked).toContain('navigate or save a waypoint');
     expect(blocked).toMatch(/title="Start navigating to this place"[^>]*disabled/);
     expect(blocked).toMatch(/title="Save this place as a waypoint"[^>]*disabled/);
+  });
+
+  it('blocks only the action whose controller is already working', () => {
+    const actions = { onNavigateHere: vi.fn(), onSaveWaypoint: vi.fn() };
+    const routing = renderPanel({ ...actions, routeBusy: true });
+    const saving = renderPanel({ ...actions, waypointBusy: true });
+    const navigate = /title="Start navigating to this place"[^>]*disabled/;
+    const save = /title="Save this place as a waypoint"[^>]*disabled/;
+    expect(routing).toMatch(navigate);
+    expect(routing).not.toMatch(save);
+    expect(saving).toMatch(save);
+    expect(saving).not.toMatch(navigate);
   });
 
   it('offers a dismiss control on a mutation error', () => {

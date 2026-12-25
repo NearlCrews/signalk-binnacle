@@ -53,6 +53,23 @@ afterEach(() => {
 });
 
 describe('AddChartForm URL entry', () => {
+  it('returns focus to the URL and preserves it after canceling review', async () => {
+    const form = mountForm();
+    const url = () => form.target.querySelector<HTMLInputElement>('input[type=url]');
+    await vi.waitFor(() => expect(document.activeElement).toBe(url()));
+    form.type(CHART_URL);
+    form.pressEnter();
+    const cancel = () =>
+      [...form.target.querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === 'Cancel',
+      );
+    await vi.waitFor(() => expect(cancel()?.disabled).toBe(false));
+    cancel()?.click();
+    flushSync();
+    await vi.waitFor(() => expect(document.activeElement).toBe(url()));
+    expect(url()?.value).toBe(CHART_URL);
+  });
+
   it('stages the typed URL when Enter is pressed', () => {
     const form = mountForm();
     form.type(CHART_URL);

@@ -1,5 +1,6 @@
 <script lang="ts">
-import { focusOnMount } from './focus';
+import { registerDismiss } from './dialog';
+import { focusOnMount, preventRepeatActivation } from './focus';
 
 interface Props {
   // The question shown beside the buttons, doubling as the group's accessible name.
@@ -10,6 +11,8 @@ interface Props {
 }
 
 const { question, confirmLabel = 'Delete', onConfirm, onCancel }: Props = $props();
+// Cancel only this step. The parent panel remains open and owns focus restoration.
+$effect(() => registerDismiss(() => onCancel()));
 </script>
 
 <!-- An inline destructive confirm that replaces a card's action row: a clear question and a pair
@@ -18,8 +21,23 @@ const { question, confirmLabel = 'Delete', onConfirm, onCancel }: Props = $props
 <div class="confirm" role="group" aria-label={question}>
   <span class="confirm-text">{question}</span>
   <div class="panel-controls">
-    <button type="button" class="btn btn-danger" onclick={onConfirm}>{confirmLabel}</button>
-    <button type="button" class="btn" use:focusOnMount onclick={onCancel}>Cancel</button>
+    <button
+      type="button"
+      class="btn btn-danger"
+      onkeydown={preventRepeatActivation}
+      onclick={onConfirm}
+    >
+      {confirmLabel}
+    </button>
+    <button
+      type="button"
+      class="btn"
+      use:focusOnMount
+      onkeydown={preventRepeatActivation}
+      onclick={onCancel}
+    >
+      Cancel
+    </button>
   </div>
 </div>
 

@@ -15,6 +15,7 @@ export {
   createLatestWriter,
   type LatestWriterState,
 } from './latest-writer.svelte';
+export { parseLocalMinute, toLocalInputValue } from './local-minute';
 export {
   clamp,
   clampInt,

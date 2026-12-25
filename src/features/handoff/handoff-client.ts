@@ -69,12 +69,14 @@ export function createHandoffClient(
         const response = await fetchFn(docUrl(base), withTimeout(authInit(token())));
         if (!response.ok) return { state: 'unavailable' };
         const body = await readBoundedJson<unknown>(response, MAX_RESPONSE_BYTES);
-        if (!isRecord(body)) return { state: 'ok', snapshots: [] };
+        if (!isRecord(body)) return { state: 'unavailable' };
         const snapshots: HandoffSnapshot[] = [];
         for (const [key, value] of Object.entries(body)) {
           if (!key.startsWith(KEY_PREFIX)) continue;
           // One corrupt entry never takes the list down; it is simply not shown.
-          if (isHandoffSnapshot(value)) snapshots.push(value);
+          // The id also selects the key during pruning. Never allow a malformed row to
+          // nominate a different station's record for removal.
+          if (isHandoffSnapshot(value) && key === `${KEY_PREFIX}${value.id}`) snapshots.push(value);
         }
         // Newest first and bounded well above the retention limit, so the caller can both list
         // the newest and hand the full stored set to prune.

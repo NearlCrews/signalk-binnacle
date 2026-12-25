@@ -1242,6 +1242,8 @@ $effect(() => {
             requestingWriteAccess={auth.upgrading}
             writeOutcome={auth.upgradeOutcome}
             busy={personalNotesController.busy}
+            routeBusy={routeController.busy}
+            waypointBusy={waypointsController.busy}
             mutationError={personalNotesController.error}
             onDismissMutationError={personalNotesController.clearError}
           />

@@ -140,6 +140,28 @@ describe('MobStrip steer arming', () => {
     expect(harness.steerButton().textContent).toContain('Steer to MOB');
   });
 
+  it('never leaves steer and cancel armed together and lets Escape revoke cancellation', () => {
+    const harness = mountStrip();
+    const cancel = harness.target.querySelector<HTMLButtonElement>('.btn-warning');
+    if (!cancel) throw new Error('Missing cancel');
+    harness.steerButton().click();
+    flushSync();
+    cancel.click();
+    flushSync();
+    expect(harness.steerButton().textContent).toContain('Steer to MOB');
+    expect(harness.target.textContent).toContain('It does not stop navigation.');
+    harness.steerButton().click();
+    flushSync();
+    expect(harness.props.onSteer).not.toHaveBeenCalled();
+    cancel.click();
+    flushSync();
+    expect(harness.props.onCancel).not.toHaveBeenCalled();
+    expect(cancel.textContent).toContain('Confirm cancel?');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    flushSync();
+    expect(cancel.textContent).toContain('Cancel');
+  });
+
   it('disarms on Escape', () => {
     const harness = mountStrip();
     harness.steerButton().click();

@@ -30,7 +30,9 @@ before you leave shore to use them without internet access.
 **Since 0.24.1 (unreleased).** The development version restores waves,
 currents, and sea temperature, follows the server's depth units, and keeps
 acknowledged alarms visible until they clear. It also fixes anchor watch
-for users with read and write access on secured servers. With a Signal K
+for users with read and write access on secured servers. Filter the menu by
+tool or setting, refresh saved lists, and keep line breaks in watch notes.
+With a Signal K
 Tracks provider, you can [review recorded tracks, import GPX files, and trim a time span](https://github.com/NearlCrews/signalk-binnacle/blob/main/docs/tracks.md).
 
 ## Features

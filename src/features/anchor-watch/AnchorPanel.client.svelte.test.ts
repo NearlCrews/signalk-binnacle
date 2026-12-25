@@ -108,6 +108,18 @@ describe('AnchorPanel position correction', () => {
     expect(panel.onSetPosition).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps only one of Raise and Move armed, preserving the position draft', () => {
+    const panel = mountPanel();
+    panel.click('Edit anchor position');
+    panel.click('Apply anchor position');
+    panel.click('Raise anchor');
+    expect(panel.target.textContent).not.toContain('Move the anchor watch to this position?');
+    panel.click('Apply anchor position');
+    expect(panel.target.textContent).not.toContain('Raise the anchor and end the watch?');
+    expect(panel.latitude().valueAsNumber).toBe(42);
+    expect(panel.onSetPosition).not.toHaveBeenCalled();
+  });
+
   it('invalidates confirmation if another station changes the anchor position', () => {
     const panel = mountPanel();
     panel.click('Edit anchor position');

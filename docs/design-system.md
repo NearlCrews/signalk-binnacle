@@ -972,7 +972,10 @@ every shipped panel (alarms, anchor, tracks, weather, routes, the radar controls
 - The app menu is the `AppMenu` launcher: a `.surface-elevated` frame holding a grid of tiles grouped by
   helm intent, every group on one tile module (the same columns whatever a group holds, so a short
   group leaves spare cells empty rather than widening its tiles), each tile top-aligned with its
-  label's two lines reserved. A menu entry is a `MenuItem` (`id`, `label`, `shortLabel` for the bottom-bar tile,
+  label's two lines reserved. Longer labels can wrap. The filter matches all typed words
+  across the group, label, short label, and current state. Keep the same tile order and blocked
+  reasons while filtering. Loading the toolbar order editor must leave pinning available.
+  A menu entry is a `MenuItem` (`id`, `label`, `shortLabel` for the bottom-bar tile,
   `sublabel` for a quiet second tile line when an item's current state is part of its identity
   (the Orientation tile's mode, the instrument dashboard's KIP acronym) so the label keeps one
   voice across the grid, `icon` a lucide component, `group` a section heading, `pressed` for a
@@ -1048,7 +1051,9 @@ every shipped panel (alarms, anchor, tracks, weather, routes, the radar controls
 - Destructive actions and derived-guidance navigation handoffs arm with `InlineConfirm`. They do not
   fire on a single tap.
 - Escape peels the topmost surface via the shared dismiss stack (`registerDismiss`), in last-opened
-  order, not a raw window listener.
+  order. A held Escape dismisses one step. Leave composition keys to the input method.
+  Use `preventRepeatActivation` on direct command buttons. `ArmedButton` and `InlineConfirm`
+  already require a separate key press, and both confirmation patterns cancel before their panel.
 - A temporary chart-tap mode changes the chart cursor where a pointer exists, keeps a live strip with
   the next gesture, and restores the prior cursor and interaction state on exit. If it adds a nested
   manipulation mode, the first Escape cancels that mode and preserves the parent tool. Measure is the

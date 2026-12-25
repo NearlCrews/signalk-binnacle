@@ -8,6 +8,11 @@ All notable changes to Binnacle are documented here. The format follows
 
 ### Added
 
+- Filter the menu by tool, group, or setting. Press `/` in the menu to focus the filter.
+- Refresh saved routes, waypoints, and tracks without reopening the panel. Use the current
+  time to update a passage plan.
+- Turn off dimming or resume automatic theme selection directly in Display.
+
 - Review track history and preview a GPX track before importing it with a Signal K Tracks provider.
   Administrators can trim a time span with a provider that supports partial deletion.
 - See recent AIS trails in the chart area through the Signal K Tracks API. Older servers can still
@@ -30,6 +35,14 @@ All notable changes to Binnacle are documented here. The format follows
 - Releases publish through npm trusted publishing, with no stored token.
 
 ### Fixed
+
+- Keep a held key from confirming an action and let Escape cancel a confirmation first.
+  Cancel a pending navigation action when its destination changes.
+- Show the depth unit used for anchor calculations. Keep the closest approach distance and
+  time together when a vessel reports incomplete information.
+- Keep line breaks in watch handoffs and logbook entries. Preserve logbook drafts when
+  adding suggestions and offer a retry when loading warnings fails.
+- Wrap long menu names and keep the menu filter and emergency controls reachable with large text.
 
 - Keep a second station's alarm active when another source clears the same Signal K path.
 - Recover radar updates after a failed power command and clear old echoes when changing radars.

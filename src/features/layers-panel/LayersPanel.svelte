@@ -7,7 +7,14 @@ import type { Bbox4 } from '$shared/geo';
 import { hasVisibleNavigationChart, type LayerListItem } from '$shared/map';
 import type { PersistedValue } from '$shared/settings';
 import type { AuthController } from '$shared/signalk';
-import { createPanelMinimize, EmptyState, LoadNote, SlideOver, WriteAccessNote } from '$shared/ui';
+import {
+  createPanelMinimize,
+  EmptyState,
+  LoadNote,
+  restoreFocusAfterCancel,
+  SlideOver,
+  WriteAccessNote,
+} from '$shared/ui';
 import AddChartForm from './AddChartForm.svelte';
 import LayerRow from './LayerRow.svelte';
 import { CATEGORY_DEFAULT_OPEN, CATEGORY_ORDER, layerCategory } from './layer-category';
@@ -100,6 +107,7 @@ function toggleCategory(id: string): void {
 }
 
 let addOpen = $state(false);
+let addTrigger = $state<HTMLButtonElement>();
 let detailId = $state<string | undefined>();
 // A writable derived over the request OBJECT, not its mode string: each request is a fresh
 // identity, so even a repeated same-tab request re-derives and adopts, while the navigator's tab
@@ -265,10 +273,18 @@ const reorder = createLayerReorder(
             <AddChartForm
               {userCharts}
               writeBlocked={auth.writeBlocked}
-              onDone={() => (addOpen = false)}
+              onDone={() => {
+                addOpen = false;
+                void restoreFocusAfterCancel(() => addTrigger);
+              }}
             />
           {:else}
-            <button type="button" class="btn" onclick={() => (addOpen = true)}>
+            <button
+              type="button"
+              class="btn"
+              bind:this={addTrigger}
+              onclick={() => (addOpen = true)}
+            >
               <Plus size={16} aria-hidden="true" />
               Add a chart
             </button>

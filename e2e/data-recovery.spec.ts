@@ -35,6 +35,7 @@ test('retains logbook entries and a draft through refresh failure, panel changes
   const panel = page.getByRole('complementary', { name: 'Logbook', exact: true });
   const composer = panel.getByRole('textbox', { name: 'Entry text' });
   const refresh = panel.getByRole('button', { name: 'Refresh entries', exact: true });
+  const retry = panel.getByRole('button', { name: 'Retry loading recent entries', exact: true });
   const failure = panel.getByText('Could not load recent entries.', { exact: false });
   await expect(panel.getByText(firstEntry, { exact: true })).toBeVisible();
   await expect(refresh).toBeEnabled();
@@ -53,12 +54,15 @@ test('retains logbook entries and a draft through refresh failure, panel changes
   await openMenuItem(page, 'Logbook');
   await expect(composer).toHaveValue(draft);
   await expect(failure).toBeVisible();
-  await expect(refresh).toBeEnabled();
+  await expect(refresh).toHaveCount(0);
+  await expect(retry).toBeEnabled();
   expect(submitted).toEqual([]);
 
   entries.push({ datetime: `${day}T11:00:00.000Z`, text: nextEntry });
   failReads = false;
-  await refresh.click();
+  await retry.click();
+  await expect(refresh).toBeEnabled();
+  await expect(retry).toHaveCount(0);
   await expect(panel.getByText(nextEntry, { exact: true })).toBeVisible();
   await expect(panel.getByText(firstEntry, { exact: true })).toBeVisible();
   await expect(failure).not.toBeVisible();

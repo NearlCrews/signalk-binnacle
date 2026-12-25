@@ -18,11 +18,11 @@ interface DismissEntry {
 const openDialogs: DismissEntry[] = [];
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || event.defaultPrevented) return;
+  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
   const top = openDialogs[openDialogs.length - 1];
   if (!top) return;
   event.preventDefault();
-  top.close();
+  if (!event.repeat) top.close();
 }
 
 // Register a closer in the shared Escape stack; returns the unregister function. The dialog action

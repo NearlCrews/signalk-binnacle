@@ -2,7 +2,6 @@
 import Radar from '@lucide/svelte/icons/radar';
 import {
   feetToMeters,
-  formatDuration,
   formatLengthOr,
   lengthUnit,
   METERS_PER_FOOT,
@@ -190,7 +189,9 @@ function readout(def: ControlDefinition): string {
   const value = store.controlValues[def.id];
   if (value === undefined) return PLACEHOLDER;
   if (typeof value !== 'number') return String(value);
-  if (def.range?.unit === 's') return formatDuration(value);
+  // A scanner can offer sub-minute timeout steps. Minute rounding could show an active
+  // 15-second interval as zero, or make adjacent settings indistinguishable.
+  if (def.range?.unit === 's') return `${value} s`;
   const unit = displayUnit(def);
   const shown =
     def.range?.unit === 'm'
@@ -258,7 +259,7 @@ function discardActiveDraft(): void {
         {/if}
         {#if hasAuto(def) && !def.readOnly}
           <!-- An auto-capable control (gain, sea, rain): Auto hands the value to the radar and
-               disables the manual widget; touching the widget returns it to manual. -->
+               disables the manual widget. Turn Auto off to adjust the value by hand. -->
           <button
             type="button"
             class="btn btn-compact auto-toggle"
@@ -364,6 +365,9 @@ function discardActiveDraft(): void {
         onStopChartEdit={onStopAreaChartEdit}
         onEditStateChange={onAreaEditState}
       />
+    {/if}
+    {#if isAuto(def) && hasAuto(def) && !def.readOnly && !writeBlocked}
+      <p class="muted-note muted-note--xs">Turn Auto off to adjust {def.name} by hand.</p>
     {/if}
     {#if writeBlocked && !def.readOnly && kind !== 'structured' && !store.controlsForbidden}
       <p class="muted-note">{writeBlocked}</p>

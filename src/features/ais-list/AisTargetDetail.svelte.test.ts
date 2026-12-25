@@ -59,7 +59,19 @@ describe('AisTargetDetail', () => {
     // whitespace-normalized body.
     const html = detail(undefined, 'closed').replace(/\s+/g, ' ');
     expect(html).toContain('Signal K is disconnected.');
+    expect(html).toContain('Last known target details');
+    expect(html).not.toContain('Live target details');
     expect(html).toContain('frozen at the last update received');
+  });
+
+  it('distinguishes missing own motion from missing target data', () => {
+    const html = detail(undefined, 'open', {
+      unassessedReason: 'own-fix-lost',
+      cpaMeters: undefined,
+      tcpaSeconds: undefined,
+    }).replace(/\s+/g, ' ');
+    expect(html).toContain('This boat needs fresh position, speed, and course data.');
+    expect(html).not.toContain('no target can be assessed');
   });
 
   it('says nothing about the stream while it is open', () => {

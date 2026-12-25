@@ -90,7 +90,16 @@ const armedDelete = new ArmedRow((id) => {
   if (!writesDisabled) onDelete(id);
 });
 
-let confirmingNavigate = $state<Waypoint | undefined>();
+let confirmingNavigate = $state.raw<Waypoint | undefined>();
+function armNavigation(waypoint: Waypoint): void {
+  armedDelete.cancel();
+  confirmingNavigate = waypoint;
+}
+
+function armDelete(id: string): void {
+  confirmingNavigate = undefined;
+  armedDelete.arm(id);
+}
 let query = $state('');
 let searchField = $state<SearchInput>();
 let sortState = $state<NavSortState>(defaultNavSort(false));
@@ -131,12 +140,12 @@ $effect(() => {
 let lastArmedId: string | undefined;
 $effect(() => {
   const id = armNavigateId;
-  if (!id || id === lastArmedId) return;
+  if (!id || id === lastArmedId || navigationDisabled) return;
   const row = displayRows.find((candidate) => candidate.id === id);
   if (!row) return;
   lastArmedId = id;
   const waypoint = waypoints.find((candidate) => candidate.id === id);
-  if (waypoint) confirmingNavigate = waypoint;
+  if (waypoint) armNavigation(waypoint);
 });
 
 const SORTS: { key: NavSortKey; label: string }[] = [
@@ -194,7 +203,7 @@ function locate(waypoint: Waypoint): void {
 function confirmNavigation(): void {
   const waypoint = confirmingNavigate;
   confirmingNavigate = undefined;
-  if (!waypoint || navigationDisabled) return;
+  if (!waypoint || navigationDisabled || !waypoints.includes(waypoint)) return;
   onGoTo?.(waypoint);
   // The Locate idiom: once navigation starts, the chart and the new guidance strip are the point,
   // so the phone sheet stops covering both. Widths above phone ignore the collapse.
@@ -221,14 +230,23 @@ $effect(() => {
   if (sortState.key !== next.key || sortState.dir !== next.dir) sortState = next;
 });
 
+// A replacement can reuse a mark's id with a different name or position.
+$effect(() => {
+  void waypoints;
+  armedDelete.cancel();
+});
+
 // A search, a refresh, or the render cap can hide the card whose confirm is open. Close the confirm
 // with its card, so clearing the search never brings back a confirm the navigator did not just arm.
 $effect(() => {
   const armed = confirmingNavigate;
   // displayRows, not rows: a chart-selected or just-saved mark is pinned into view past the cap
   // and the current search, and its confirm must survive with it.
-  if (armed && !displayRows.some((row) => row.id === armed.id)) confirmingNavigate = undefined;
-  if (!rows.some((row) => armedDelete.isArmed(row.id))) armedDelete.cancel();
+  // Replacement under the same id can change the destination of the position fallback.
+  if (armed && (navigationDisabled || !displayRows.some((row) => row.waypoint === armed)))
+    confirmingNavigate = undefined;
+  if (writesDisabled || !displayRows.some((row) => armedDelete.isArmed(row.id)))
+    armedDelete.cancel();
 });
 </script>
 
@@ -280,7 +298,10 @@ $effect(() => {
 
   {#if waypoints.length > 0 && vesselPosition === undefined}
     <p class="muted-note" role="status">
-      Distance and bearing need a fresh GPS fix. Waypoints are sorted by name until one arrives.
+      Distance and bearing need a fresh GPS fix.
+      {#if !sortTouched}
+        Waypoints are sorted by name until one arrives.
+      {/if}
     </p>
   {/if}
 
@@ -312,6 +333,10 @@ $effect(() => {
   {/if}
   <SavedList
     heading="Saved waypoints"
+    onRefresh={!storageMissing && (loadState === 'ready' || loadState === 'loading')
+      ? onRetry
+      : undefined}
+    refreshDisabled={busy || loadState === 'loading'}
     items={displayRows}
     empty={emptyMessage}
     key={(row) => row.id}
@@ -380,7 +405,7 @@ $effect(() => {
               class="icon-btn"
               aria-label="Navigate to waypoint"
               title="Start navigating to this waypoint"
-              onclick={() => (confirmingNavigate = waypoint)}
+              onclick={() => armNavigation(waypoint)}
               disabled={navigationDisabled}
             >
               <Navigation size={18} aria-hidden="true" />
@@ -401,7 +426,7 @@ $effect(() => {
             class="icon-btn icon-btn--danger"
             aria-label="Delete waypoint"
             title="Delete"
-            onclick={() => armedDelete.arm(waypoint.id)}
+            onclick={() => armDelete(waypoint.id)}
             disabled={writesDisabled}
           >
             <Trash2 size={18} aria-hidden="true" />

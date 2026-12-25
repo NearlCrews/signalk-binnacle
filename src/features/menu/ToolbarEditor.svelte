@@ -122,6 +122,7 @@ function handleKeydown(id: string, event: KeyboardEvent): void {
 }
 .toolbar-editor-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
@@ -157,8 +158,6 @@ function handleKeydown(id: string, event: KeyboardEvent): void {
   font-size: var(--text-sm);
 }
 .toolbar-row-main span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 </style>

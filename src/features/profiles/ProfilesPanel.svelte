@@ -141,7 +141,7 @@ let importStatus = $state<string | undefined>();
 let importing = $state(false);
 
 async function importProfiles(): Promise<void> {
-  if (importing) return;
+  if (importing || atProfileLimit) return;
   importing = true;
   importStatus = undefined;
   const picked = await pickTextFile('.json,application/json');
@@ -264,7 +264,8 @@ function useProfile(id: string): void {
       class="btn"
       title="Import profiles from a file another device exported"
       onclick={importProfiles}
-      disabled={importing}
+      disabled={importing || atProfileLimit}
+      aria-describedby={atProfileLimit ? 'profile-limit-note' : undefined}
     >
       <Upload size={16} aria-hidden="true" />
       {importing ? 'Importing…' : 'Import'}
@@ -273,7 +274,7 @@ function useProfile(id: string): void {
   {#if atProfileLimit}
     <p id="profile-limit-note" class="muted-note" role="status">
       This device holds the {MAX_PROFILES.toLocaleString('en-US')}-profile limit. Delete a profile
-      before saving another.
+      before saving or importing another.
     </p>
   {/if}
 

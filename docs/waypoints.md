@@ -54,12 +54,13 @@ navigation available at the cost of the destination name.
 
 Waypoint loading is independent of the live Signal K WebSocket. It begins when access resolves, so a
 working HTTP resource API can populate the panel even when the vessel stream is unavailable. A stream
-reconnect also refreshes the collection.
+reconnect also refreshes the collection. Use **Refresh list** to check for edits from another
+station without closing the panel. Your search and sort stay in place.
 
 The panel distinguishes initial loading, refresh with retained rows, a real empty collection, and a
 failed load. A refresh failure keeps the current marks on the chart and in the panel. Refreshes are
 latest-result-wins, so an older response cannot overwrite newer data. A failed load or refresh offers
-**Retry waypoints** in place and does not raise a repetitive startup toast.
+**Retry** in place and does not raise a repetitive startup toast.
 
 Only one waypoint mutation runs at a time. The dialog and conflicting panel controls show or enter a
 disabled state while a write is pending. A failed add or edit leaves the dialog open with its values,
@@ -67,7 +68,8 @@ so the navigator can retry without re-entering the mark. An accepted add, edit, 
 state before the follow-up collection refresh. A failed refresh therefore cannot hide a server-accepted
 change.
 
-Delete and navigation use separate inline confirmations. Delete names the destructive action.
+Delete and navigation each require confirmation. Choosing one cancels the other. If a refresh
+replaces the waypoint while you are deciding, review the updated mark and choose the action again.
 Navigation names the exact waypoint and warns the navigator to check the destination before relying on
 it. Cancel returns focus to the initiating action, or to the waypoint name if that action is no longer
 available. A failed write retains the dialog values for another attempt.

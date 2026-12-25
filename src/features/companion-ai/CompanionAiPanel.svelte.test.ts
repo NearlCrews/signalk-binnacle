@@ -57,6 +57,13 @@ describe('CompanionAiPanel', () => {
     expect(renderPanel({ availability: 'unknown', loading: true })).toContain(
       'Checking for companion reports…',
     );
+    const refreshing = renderPanel({
+      availability: 'available',
+      loading: true,
+      reports: [report({})],
+    });
+    expect(refreshing).toContain('Checking for companion reports…');
+    expect(refreshing).toContain('Oil service due in 20 hours.');
     const failed = renderPanel({
       availability: 'unavailable',
       reports: [report({})],

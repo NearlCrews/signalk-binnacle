@@ -211,6 +211,27 @@ describe('RadarControls pending writes', () => {
 });
 
 describe('RadarControls sliders', () => {
+  it('keeps a sub-minute timer legible and explains how to leave automatic control', () => {
+    const store = new MarineRadarStore();
+    discoverRadar(store, { gain: { value: 15 } });
+    store.setControlAuto('gain', true);
+    store.setCapabilities([
+      {
+        id: 'gain',
+        name: 'Interval',
+        dialect: 'v5',
+        type: 'number',
+        modes: ['auto', 'manual'],
+        range: { min: 0, max: 120, step: 1, unit: 's' },
+      },
+    ]);
+    const { target } = mountControls(store);
+    const slider = target.querySelector<HTMLInputElement>('input[type="range"]');
+    expect(slider?.getAttribute('aria-valuetext')).toBe('15 s');
+    expect(slider?.disabled).toBe(true);
+    expect(target.textContent).toContain('Turn Auto off to adjust Interval by hand.');
+  });
+
   it('announces the live value with its unit, and says so when no value has arrived', () => {
     const store = new MarineRadarStore();
     discoverRadar(store, { gain: { value: 50 }, range: { value: 1852 } });

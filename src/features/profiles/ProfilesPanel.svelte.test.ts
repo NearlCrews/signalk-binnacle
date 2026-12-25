@@ -108,10 +108,12 @@ describe('ProfilesPanel', () => {
     expect(renderPanel()).not.toContain('The active profile was updated on another station.');
   });
 
-  it('disables saving at the profile limit and says why', () => {
+  it('disables saving and importing at the profile limit and says why', () => {
     const body = renderPanel({ profiles: profiles(MAX_PROFILES) });
 
     expect(saveButtonTag(body)).toContain('disabled');
+    expect(body).toMatch(/<button[^>]*title="Import profiles[^>]*disabled/);
+    expect(body.match(/aria-describedby="profile-limit-note"/g)).toHaveLength(2);
     expect(body).toContain('-profile limit. Delete a profile');
     expect(saveButtonTag(renderPanel())).not.toContain('disabled');
   });

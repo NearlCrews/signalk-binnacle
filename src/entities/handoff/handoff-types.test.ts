@@ -11,6 +11,8 @@ const valid = {
 describe('isHandoffSnapshot', () => {
   it('accepts a well-formed snapshot and an empty note', () => {
     expect(isHandoffSnapshot(valid)).toBe(true);
+    expect(isHandoffSnapshot({ ...valid, note: 'Sea state\nTraffic\r\nWeather' })).toBe(true);
+    expect(isHandoffSnapshot({ ...valid, note: 'Bad\rline' })).toBe(false);
     expect(isHandoffSnapshot({ ...valid, note: '', facts: [] })).toBe(true);
   });
 

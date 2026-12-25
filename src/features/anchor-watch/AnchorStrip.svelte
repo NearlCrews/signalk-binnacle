@@ -21,7 +21,7 @@ onDestroy(() => raiseArm.disarm());
 const watchContext = $derived(JSON.stringify([anchor.mode, anchor.position, anchor.radiusMeters]));
 let armedContext: string | undefined;
 $effect(() => {
-  if (watchContext !== armedContext) raiseArm.disarm();
+  if ((!anchor.dragging && !anchor.blindCause) || watchContext !== armedContext) raiseArm.disarm();
 });
 
 function tapRaise(): void {
@@ -72,7 +72,10 @@ const acked = $derived(
             type="button"
             class="btn btn-pill btn-strip"
             disabled={!anchor.dragging && !anchor.blindAlarm}
-            onclick={() => anchor.acknowledge()}
+            onclick={() => {
+              raiseArm.disarm();
+              anchor.acknowledge();
+            }}
           >
             Acknowledge
           </button>
@@ -102,5 +105,12 @@ const acked = $derived(
         >
       </div>
     </div>
+    {#if raiseArm.armed}
+      <div class="row">
+        <span class="alert-note" role="status"
+          >Raising the anchor ends the watch and silences its alarm.</span
+        >
+      </div>
+    {/if}
   </aside>
 {/if}

@@ -140,6 +140,7 @@ export class RegionsController {
   pendingRegion = $state<Record<string, boolean>>({});
   ttlDays = $state(DEFAULT_TTL_DAYS);
   confirmingClear = $state(false);
+  clearing = $state(false);
   clearNote = $state<string | null>(null);
   positionEnabled = $state(false);
   positionRadiusMeters = $state(nauticalMilesToMeters(2));
@@ -188,6 +189,7 @@ export class RegionsController {
     this.ttlDays = DEFAULT_TTL_DAYS;
     this.armedDelete.cancel();
     this.confirmingClear = false;
+    this.clearing = false;
     this.pendingRegion = {};
     this.submitting = false;
     this.cancelNamePrep();
@@ -451,7 +453,8 @@ export class RegionsController {
   }
 
   async clearScrollCache(): Promise<void> {
-    if (!this.deps.getAdminAccess()) return;
+    if (this.clearing || !this.deps.getAdminAccess()) return;
+    this.clearing = true;
     this.confirmingClear = false;
     this.clearNote = null;
     this.error = null;
@@ -467,7 +470,9 @@ export class RegionsController {
       await this.loadStats();
     } catch {
       if (!this.#current(session)) return;
-      this.error = 'Could not clear the scroll cache.';
+      this.error = 'Could not clear recently viewed charts. Try again.';
+    } finally {
+      if (this.#current(session)) this.clearing = false;
     }
   }
 
@@ -961,6 +966,7 @@ export class RegionsController {
   }
 
   requestClear(): void {
+    if (this.clearing || !this.deps.getAdminAccess()) return;
     this.confirmingClear = true;
   }
 

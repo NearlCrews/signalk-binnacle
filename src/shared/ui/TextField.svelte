@@ -68,9 +68,15 @@ function commit(event: Event): void {
     onchange={commit}
     oninput={(event) => onInput?.((event.currentTarget as HTMLInputElement).value)}
     onkeydown={(event) => {
-      if (onEnter && event.key === 'Enter') {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      if (onEnter) {
         event.preventDefault();
         onEnter();
+      } else if (!event.currentTarget.form) {
+        // Standalone fields have no form submission to commit the edit. Use the native
+        // blur/change path so the same edit cannot commit again on the next focus move.
+        event.preventDefault();
+        event.currentTarget.blur();
       }
     }}
   >

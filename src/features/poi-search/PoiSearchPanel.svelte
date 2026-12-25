@@ -8,6 +8,7 @@ import { formatBearingOr, formatMetersOrNm } from '$shared/lib';
 import { MAX_NAV_ROWS, type NavSortState, toggleSort } from '$shared/nav';
 import {
   createPanelMinimize,
+  EmptyState,
   NavSortControl,
   SearchInput,
   ShowOnChartToggle,
@@ -56,15 +57,15 @@ const {
 }: Props = $props();
 
 let query = $state('');
+let searchField = $state<SearchInput>();
 let sortState = $state<NavSortState<PoiSort>>(defaultSort(false));
 let sortTouched = $state(false);
 let previewedId = $state<string | undefined>();
 const minimize = createPanelMinimize();
 const vesselPosition = $derived(vessel.coarsePosition);
 
-const allRows = $derived(
-  sortRows(filterRows(toRows(pois, vesselPosition), query), sortState.key, sortState.dir),
-);
+const metricRows = $derived(toRows(pois, vesselPosition));
+const allRows = $derived(sortRows(filterRows(metricRows, query), sortState.key, sortState.dir));
 const rows = $derived(allRows.slice(0, MAX_NAV_ROWS));
 
 const subtitle = $derived(
@@ -149,10 +150,14 @@ onDestroy(() => onHover(undefined));
   {/if}
   {#if pois.length > 0 && vesselPosition === undefined}
     <p class="muted-note" role="status">
-      Distance and bearing need a fresh GPS fix. Results are sorted by name until one arrives.
+      Distance and bearing need a fresh GPS fix.
+      {#if !sortTouched}
+        Results are sorted by name until one arrives.
+      {/if}
     </p>
   {/if}
   <SearchInput
+    bind:this={searchField}
     bind:value={query}
     placeholder="Search name, category, or source"
     ariaLabel="Search places by name, category, or source"
@@ -166,9 +171,17 @@ onDestroy(() => onHover(undefined));
   />
   {#if rows.length === 0}
     {#if pois.length > 0}
-      <p class="muted-note" role="status">
-        No places match your search. Clear it to see all places in view.
-      </p>
+      <EmptyState
+        title="No places match your search"
+        message="Clear the search to see all places in view."
+        action={{
+          label: 'Clear search',
+          run: () => {
+            query = '';
+            searchField?.focus();
+          },
+        }}
+      />
     {:else if viewState.phase === 'ready' && viewState.offline}
       <p class="muted-note" role="status">
         No places are available from cache for this view. Reconnect, then retry places.

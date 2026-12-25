@@ -1,14 +1,23 @@
 <script lang="ts">
 import Menu from '@lucide/svelte/icons/menu';
 import { onDestroy, tick } from 'svelte';
-import { COMPACT_QUERY, createMediaQuery, Toast, vibrate } from '$shared/lib';
+import {
+  COMPACT_QUERY,
+  createMediaQuery,
+  createRetryableLazyUiLoader,
+  Toast,
+  vibrate,
+} from '$shared/lib';
 import {
   AnchoredMenu,
   CustomizeToggle,
+  ErrorBoundary,
+  LoadNote,
   menuFocusLeft,
   nextRovingIndex,
   type RovingKey,
   restoreMenuFocus,
+  SearchInput,
   TransientNote,
   UnavailableHint,
 } from '$shared/ui';
@@ -16,7 +25,11 @@ import MenuItemCount from './MenuItemCount.svelte';
 import MenuItemIcon from './MenuItemIcon.svelte';
 import { blockedReason, itemBlocked, type MenuItem } from './menu-item';
 import { resolvePinned } from './pinned-actions';
-import ToolbarEditor from './ToolbarEditor.svelte';
+
+const loadToolbar = createRetryableLazyUiLoader(() => import('./ToolbarEditor.svelte'), {
+  timeoutMessage: 'The toolbar editor took too long to load.',
+});
+let attempt = $state(0);
 
 interface Props {
   items?: MenuItem[];
@@ -58,6 +71,8 @@ const sheetLayout = createMediaQuery(COMPACT_QUERY);
 let card = $state<HTMLElement>();
 let opener: HTMLElement | undefined;
 let openerFallback: HTMLElement | undefined;
+let filter = $state('');
+let search = $state<SearchInput>();
 let wasOpen = false;
 let disposed = false;
 
@@ -69,6 +84,7 @@ $effect.pre(() => {
         ?.closest('[data-menu-opener-group]')
         ?.querySelector<HTMLElement>('[data-menu-opener]') ?? trigger;
   }
+  if (!open) filter = '';
   wasOpen = open;
 });
 
@@ -76,17 +92,33 @@ $effect.pre(() => {
 // silently doing nothing, since the title tooltip it also carries is mouse-hover-only. Sized
 // generously since this is unfamiliar explanatory text, not a short confirmation.
 const blockedNote = new Toast();
+$effect(() => {
+  void filter;
+  void editing;
+  blockedNote.clear();
+});
 const BLOCKED_NOTE_MS = 8_000;
 onDestroy(() => {
   disposed = true;
   blockedNote.dispose();
 });
 
+// Match visible words, including a tool's state and its group. Keep the normal order and
+// availability rules so filtering never promotes a disabled tool to an executable command.
+const matches = $derived.by(() => {
+  const words = filter.trim().toLowerCase().split(/\s+/);
+  if (!words[0]) return items;
+  return items.filter((item) => {
+    const text = [item.group, item.label, item.shortLabel, item.sublabel].join(' ').toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+});
+
 // The items split into contiguous groups by their group label, so each renders as a tile section
 // with its caps-label header. The launcher stays generic: it renders whatever it is given.
 const groups = $derived.by(() => {
   const out: { label: string; items: MenuItem[] }[] = [];
-  for (const item of items) {
+  for (const item of matches) {
     const label = item.group ?? '';
     const last = out.at(-1);
     if (last && last.label === label) last.items.push(item);
@@ -109,6 +141,13 @@ function closeMenu(restoreFocus = false): void {
     });
 }
 
+function retryOrder(reset?: () => void): void {
+  // Retry removes its own button. Keep the keyboard in the menu while the editor reloads.
+  card?.querySelector<HTMLButtonElement>('.menu-head > button')?.focus();
+  if (reset) reset();
+  else attempt++;
+}
+
 function select(item: MenuItem): void {
   // Pinning is a preference, not an invocation, so edit mode toggles the pin even for an action that
   // is currently disabled (Center before the map loads, a panel gated by a missing plugin). The
@@ -128,11 +167,16 @@ function select(item: MenuItem): void {
   closeMenu(true);
 }
 
-// On open, move focus to the first actionable tile via a $effect (not inside the transition) so a
-// keyboard user lands inside the menu without a DOM query at transition time.
+// Do not summon the phone keyboard or scroll past the filter when the first enabled tile
+// falls below the fold, for example on a short display while charts are still loading.
 $effect(() => {
-  if (open)
-    card?.querySelector<HTMLButtonElement>('.menu-tile:not([aria-disabled="true"])')?.focus();
+  if (!open || !card) return;
+  const first = card.querySelector<HTMLButtonElement>('.menu-tile:not([aria-disabled="true"])');
+  const visible =
+    first && first.getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom;
+  (visible ? first : card.querySelector<HTMLButtonElement>('.menu-head button'))?.focus({
+    preventScroll: true,
+  });
 });
 
 // The tiles wrap into a grid, so both axes step through them in reading order: right and down go
@@ -148,6 +192,15 @@ const MENU_ROVING_KEYS: Partial<Record<string, RovingKey>> = {
 };
 
 function onCardKeydown(event: KeyboardEvent): void {
+  if (event.isComposing || event.defaultPrevented) return;
+  if (event.target instanceof HTMLInputElement) {
+    // Keep the native caret keys. An explicit arrow moves into results without running a command.
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  } else if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault();
+    search?.focus();
+    return;
+  }
   const key = MENU_ROVING_KEYS[event.key];
   if (key === undefined) return;
   // Keep blocked tiles in arrow navigation. They remain focusable so keyboard users can invoke them
@@ -177,7 +230,6 @@ function onCardFocusOut(event: FocusEvent): void {
   class:is-on={open}
   bind:this={trigger}
   data-menu-opener
-  aria-haspopup="true"
   aria-expanded={open}
   aria-controls={open ? 'app-menu-launcher' : undefined}
   aria-label={label}
@@ -193,6 +245,7 @@ function onCardFocusOut(event: FocusEvent): void {
   backdropLabel="Close menu"
   surfaceClass={editing ? 'launcher surface-elevated editing' : 'launcher surface-elevated'}
   ariaLabel={label}
+  focusTrap={sheetLayout.matches}
   id="app-menu-launcher"
   motion={sheetLayout.matches ? 'below' : 'grow'}
   bind:surfaceRef={card}
@@ -205,14 +258,57 @@ function onCardFocusOut(event: FocusEvent): void {
     <TransientNote message={blockedNote.message} noteClass="blocked-note-slot" />
     <div class="launcher-scroll">
       <div class="menu-head">
+        <div class="menu-filter">
+          <SearchInput
+            bind:this={search}
+            bind:value={filter}
+            placeholder="Filter menu"
+            ariaLabel="Filter menu"
+            clearLabel="Clear menu filter"
+          />
+        </div>
         <CustomizeToggle object="toolbar" {editing} onToggle={() => onEditingChange?.(!editing)} />
       </div>
       {#if editing}
         <!-- Announce the mode change: in edit mode the tile accent means "pinned to the bar", not
              "panel open", which is invisible to a screen reader without this. -->
         <p class="muted-note">Tap an action to pin or unpin it on the bottom toolbar.</p>
-        <ToolbarEditor items={pinnedItems} onReorder={onReorderPinned} onReset={onResetPinned} />
+        {#if !filter.trim()}
+          {#key attempt}
+            {#await loadToolbar()}
+              <LoadNote state="loading" message="Loading toolbar order…" />
+            {:then module}
+              <ErrorBoundary>
+                <module.default
+                  items={pinnedItems}
+                  onReorder={onReorderPinned}
+                  onReset={onResetPinned}
+                />
+                {#snippet fallback(_error, reset)}
+                  <LoadNote
+                    state="error"
+                    message="The toolbar editor stopped unexpectedly."
+                    onRetry={() => retryOrder(reset)}
+                  />
+                {/snippet}
+              </ErrorBoundary>
+            {:catch}
+              <LoadNote
+                state="error"
+                message="Could not load the toolbar order."
+                onRetry={() => retryOrder()}
+              />
+            {/await}
+          {/key}
+        {/if}
       {/if}
+      <span role="status" class:visually-hidden={matches.length > 0} class="muted-note">
+        {#if matches.length === 0}
+          No matching tools. Try another word or clear the filter.
+        {:else if filter.trim()}
+          {matches.length} {matches.length === 1 ? 'tool' : 'tools'}
+        {/if}
+      </span>
       {#each groups as group, gi (gi)}
         <!-- Every menu item carries a group label, so role="group" always has an accessible name
              here; the static role is required by the linter's valid-role rule. -->
@@ -235,7 +331,7 @@ function onCardFocusOut(event: FocusEvent): void {
                   hint={item.available === false ? item.unavailableHint : undefined}
                 />
                 <MenuItemIcon {item} size={28} />
-                <span class="tile-label">{item.label}</span>
+                <span class="menu-label">{item.label}</span>
                 {#if item.sublabel}
                   <span class="tile-sublabel">{item.sublabel}</span>
                 {/if}
@@ -264,6 +360,8 @@ function onCardFocusOut(event: FocusEvent): void {
   flex-direction: column;
   gap: var(--space-2);
   inline-size: min(22rem, calc(100dvw - 2 * var(--space-2)));
+  /* Hold the filter still as the number of results changes. */
+  block-size: 84rem;
   /* Fill the space above the bar so the grouped grid fits without a scrollbar on a normal screen,
      clear of any top cutout, with a small margin above and below. A short helm display still caps
      here and scrolls. */
@@ -278,8 +376,13 @@ function onCardFocusOut(event: FocusEvent): void {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  flex: 1;
   min-block-size: 0;
   overflow-y: auto;
+  /* The outer 4 px of a keyboard focus ring need space inside the scroll clip. */
+  padding: 4px;
+  margin: -4px;
+  scroll-padding: 4px;
   overscroll-behavior: contain;
   /* Scroll-edge shadows (the local-attachment technique): a soft cue that a tile row continues
      past the cap, gone when the edge is reached because the surface-colored cover scrolls over
@@ -334,18 +437,21 @@ function onCardFocusOut(event: FocusEvent): void {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
-/* The customize entry reads as quiet header chrome above the groups: right-aligned ghost, never
-   the menu's loudest action. */
 .menu-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: var(--space-2);
 }
-/* Sticky, not absolute: .launcher is both the containing block and the scroll container, so an
-   absolutely positioned note scrolls away with the tiles and a navigator who has scrolled down the
-   phone sheet never sees the explanation for the tile they just tapped. In flow and sticky, it
-   stays at the top of the scrollport for as long as it is shown. */
+.menu-filter {
+  flex: 1 1 9.5rem;
+  min-inline-size: 0;
+}
+/* Leave the filter and its clear button reachable while a blocked tool explains itself. */
 :global(.blocked-note-slot) {
-  inset-block-start: var(--space-3);
+  inset-block-end: var(--space-3);
+  max-block-size: calc(100% - 2 * var(--space-3) - var(--control-size) - var(--space-2));
+  overflow-y: auto;
   max-inline-size: min(18rem, calc(100% - 2 * var(--space-3)));
 }
 /* Groups render in the order of the items the launcher is given, at every viewport. Do not add a
@@ -374,7 +480,7 @@ function onCardFocusOut(event: FocusEvent): void {
    group's tiles share one width and one set of column edges, and a short group leaves its spare
    cells empty rather than stretching its tiles wider than its neighbors'. The 6.5rem floor settles
    at 3 per row on a 390px phone sheet with enough width that "Nearby vessels (AIS)" fits its two
-   clamped lines instead of ellipsizing the qualifier. */
+   lines without clipping the qualifier. */
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
@@ -448,18 +554,11 @@ function onCardFocusOut(event: FocusEvent): void {
 .menu-tile:active:not(:disabled):not([aria-disabled="true"]) {
   filter: brightness(var(--brightness-press));
 }
-/* Capped at 2 lines so tiles within a group stay a uniform height even when one label ("Nearby
-   vessels (AIS)") wraps further than its neighbors; the full label remains in the DOM for a screen
-   reader, only the visual box is clipped. */
-.tile-label {
+/* Reserve two lines to align state text, then let long names wrap at large text sizes. */
+.menu-label {
   text-align: center;
   line-height: 1.2;
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  line-clamp: 2;
-  overflow: hidden;
   min-block-size: 2.4em;
 }
 /* The quiet state line under a tile label (the Orientation tile's current mode): one line,
@@ -471,6 +570,7 @@ function onCardFocusOut(event: FocusEvent): void {
   text-align: center;
 }
 .menu-version {
+  margin-block-start: auto;
   padding-block-start: var(--space-2);
   text-align: center;
 }

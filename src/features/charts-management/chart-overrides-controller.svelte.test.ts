@@ -64,6 +64,32 @@ describe('createChartOverridesController', () => {
     controller.dispose();
   });
 
+  it('preserves edits across reads started before, during and after a failed save', async () => {
+    let current = chart;
+    const write = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const controller = createChartOverridesController({
+      getChart: () => current,
+      updateOverride: (_id, override) => {
+        current = { ...current, override };
+      },
+      write,
+    });
+    const before = controller.protectEdits();
+    controller.save(current, 'name', 'Local');
+    const during = controller.protectEdits();
+    current = before(chart);
+    await tick();
+    expect(controller.states['chart-1:name']).toBe('error');
+    const after = controller.protectEdits();
+    current = during(chart);
+    current = after({ ...chart, override: { description: 'Remote' } });
+    controller.retry('chart-1', 'name');
+    await tick();
+    expect(write).toHaveBeenLastCalledWith('chart-1', { name: 'Local', description: 'Remote' });
+    expect(controller.protectEdits()(chart)).toEqual(chart);
+    controller.dispose();
+  });
+
   it('keeps the optimistic value and exposes a failed save', async () => {
     let current = chart;
     const controller = createChartOverridesController({
