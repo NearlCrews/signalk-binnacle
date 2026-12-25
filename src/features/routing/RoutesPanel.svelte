@@ -652,7 +652,7 @@ const emptyMessage = $derived(emptyReason());
             <button
               type="button"
               class="icon-btn icon-btn--accent"
-              aria-label="Stop navigation"
+              aria-label={`Stop navigation on route ${route.name}`}
               data-route-action="stop"
               title="Stop navigation"
               disabled={writesDisabled}
@@ -664,7 +664,7 @@ const emptyMessage = $derived(emptyReason());
             <button
               type="button"
               class="icon-btn"
-              aria-label="Start navigation on route"
+              aria-label={`Start navigation on route ${route.name}`}
               data-route-action="start"
               title="Start navigation on route"
               disabled={working !== undefined || writesDisabled}

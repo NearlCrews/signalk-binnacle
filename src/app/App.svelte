@@ -1750,16 +1750,6 @@ const encPromptSeen = new PersistedValue<boolean>(
   undefined,
   booleanPersistedCodec,
 );
-const showEncPrompt = $derived.by(() =>
-  shouldOfferNoaaEnc({
-    dismissed: encPromptSeen.value,
-    emergencyActive: emergencySafetyActive,
-    panelOpen: activePanel !== null,
-    layers: layersView?.items,
-    position: vessel.position,
-    positionStale: vessel.positionStale,
-  }),
-);
 function enableNoaaEnc(): void {
   // The manager honors the pinned floor, restores remembered sub-layers, and persists the choice,
   // so turning the chart on is one call and survives a reload.
@@ -2409,22 +2399,34 @@ const personalNotesController = createPersonalNotesController({
   invalidateDetail: (id) => noteLoader?.invalidate(id),
 });
 
-// The first-run welcome is a compact invitation, never a panel forced over the chart. It yields to
-// every open surface and active safety event so it cannot cover a header, close control, or dialog
-// on a narrow helm display. Dismiss, or the Help panel's own dismissal, persists on the device.
+// Both first-run banners yield to the same surfaces. The phone instrument dock owns
+// its own MOB button and focus scope even though it is outside the regular panel slot.
+const chartPromptCovered = $derived(
+  activePanel !== null ||
+    menuOpen ||
+    weatherPanelOpen ||
+    radarControlsOpen ||
+    instruments.open ||
+    selectedNote !== undefined ||
+    waypointsController.addWaypointAt !== undefined ||
+    waypointsController.editingWaypoint !== undefined ||
+    personalNotesController.editor !== undefined,
+);
 const showHelpWelcome = $derived(
   !helpOrientationSeen.value &&
     mapInstance !== undefined &&
     !emergencySafetyActive &&
-    activePanel === null &&
-    !menuOpen &&
-    !weatherPanelOpen &&
-    !radarControlsOpen &&
-    !instruments.open &&
-    selectedNote === undefined &&
-    waypointsController.addWaypointAt === undefined &&
-    waypointsController.editingWaypoint === undefined &&
-    personalNotesController.editor === undefined,
+    !chartPromptCovered,
+);
+const showEncPrompt = $derived.by(() =>
+  shouldOfferNoaaEnc({
+    dismissed: encPromptSeen.value,
+    emergencyActive: emergencySafetyActive,
+    panelOpen: chartPromptCovered,
+    layers: layersView?.items,
+    position: vessel.position,
+    positionStale: vessel.positionStale,
+  }),
 );
 
 // Track controller: owns saved tracks CRUD and display.

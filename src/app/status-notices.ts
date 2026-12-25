@@ -153,7 +153,7 @@ export function buildStatusNotices(input: StatusNoticeInput): StatusNotice[] {
       action: button('Reconnect', input.onReconnect),
     });
   } else if (input.connecting) {
-    // Never All clear before any data has arrived; news rather than a caution, since nothing has
+    // Never Link up before any data has arrived; news rather than a caution, since nothing has
     // failed yet.
     add({
       id: 'link',

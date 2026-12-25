@@ -160,7 +160,7 @@ dialog.editor-dialog[open] {
 @media (hover: hover) and (pointer: fine) {
   .menu-item:hover {
     background: var(--accent-tint);
-    color: var(--accent);
+    color: var(--accent-tint-text);
   }
 }
 
@@ -187,6 +187,7 @@ dialog.editor-dialog[open] {
 }
 @media (hover: hover) and (pointer: fine) {
   .row-interactive:hover {
+    color: var(--accent-tint-text);
     background: var(--accent-tint);
   }
 }

@@ -11,6 +11,7 @@ import {
   requireBox,
   setRootFontSize,
   stubVesselsSelf,
+  switchToTheme,
   waitForSignalKConnection,
 } from './helpers';
 
@@ -1073,4 +1074,66 @@ test('toolbar order can retry independently of menu and pinning', async ({ page 
     document.documentElement.style.fontSize = '200%';
   });
   await expectNoHorizontalOverflow(menu.locator('.launcher-scroll'));
+});
+
+test('enlarged layer names stay readable beside chart and overlay controls', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await setRootFontSize(page, 200);
+  await stubVesselsSelf(page);
+  await page.goto(FIXTURE_ORIGIN);
+  await waitForSignalKConnection(page);
+  await openMenuItem(page, 'Layers and charts');
+  const panel = page.locator('#layers-panel');
+  const tabs = panel.getByLabel('Layers and charts view');
+  for (const name of ['Charts', 'Overlays']) {
+    await tabs.getByRole('button', { name, exact: true }).click();
+    const rows = panel.locator('[data-layer-row]:visible');
+    await expect(rows.first()).toBeVisible();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    const clipped = await rows.evaluateAll((items) =>
+      items.flatMap((item) =>
+        Array.from(item.querySelectorAll('.layer-toggle .title, .reorder-line'))
+          .filter((el) => !el.clientWidth || el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.textContent?.trim()),
+      ),
+    );
+    expect(clipped).toEqual([]);
+  }
+});
+
+test('badge and instrument text clears contrast on actual theme tints', async ({ page }) => {
+  await stubVesselsSelf(page);
+  await page.goto(FIXTURE_ORIGIN);
+  await waitForSignalKConnection(page);
+  await page.evaluate(() => {
+    const group = document.createElement('div');
+    group.id = 'theme-samples';
+    for (const classes of ['badge badge--alarm', 'badge badge--warning', 'pill-count']) {
+      const sample = document.createElement('span');
+      sample.className = classes;
+      sample.textContent = '3';
+      group.append(sample);
+    }
+    for (const zone of ['warning', 'alarm']) {
+      const tile = document.createElement('div');
+      tile.className = `tile tile--${zone}`;
+      const unit = document.createElement('span');
+      unit.className = 'unit';
+      unit.textContent = 'kn';
+      tile.append(unit);
+      group.append(tile);
+    }
+    document.body.append(group);
+  });
+  const samples = page.locator('#theme-samples').locator('.badge, .pill-count, .unit');
+  await expect(samples).toHaveCount(5);
+  for (const theme of ['day', 'dusk', 'night-red'] as const) {
+    await switchToTheme(page, theme);
+    for (const sample of await samples.all()) {
+      expect(await contrastRatio(sample), theme).toBeGreaterThanOrEqual(4.5);
+    }
+  }
 });

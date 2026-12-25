@@ -252,6 +252,14 @@ describe('TracksPanel', () => {
     expect(body).not.toContain('Longest leg');
   });
 
+  it('names every download and delete action for its own saved track', () => {
+    const body = renderPanel({ saved: [timedTrack, untimedTrack] });
+    for (const track of [timedTrack, untimedTrack]) {
+      expect(body).toContain(`aria-label="Download track file for ${track.name}"`);
+      expect(body).toContain(`aria-label="Delete track ${track.name}"`);
+    }
+  });
+
   it('shows the recorded span and an enabled playback action on a timed saved track', () => {
     const body = renderPanel({
       saved: [timedTrack],
@@ -261,20 +269,20 @@ describe('TracksPanel', () => {
     });
     expect(body).toContain('Recorded');
     expect(body).toContain(formatMonthDay(T0));
-    expect(body).toMatch(/aria-label="Play back this span"/);
-    expect(body).not.toMatch(/aria-label="Play back this span"[^>]*disabled/);
+    expect(body).toMatch(/aria-label="Play back track Morning sail"/);
+    expect(body).not.toMatch(/aria-label="Play back track Morning sail"[^>]*disabled/);
   });
 
   it('omits the span row and the playback action for a saved track without times', () => {
     const body = renderPanel({ saved: [untimedTrack], onPlayback: vi.fn() });
     expect(body).not.toContain('Recorded');
-    expect(body).not.toContain('Play back this span');
+    expect(body).not.toContain('aria-label="Play back track ');
   });
 
   it('offers no playback action when the integrator did not wire one', () => {
     const body = renderPanel({ saved: [timedTrack], clock: { now: T0 + 7_200_000 } });
     expect(body).toContain('Recorded');
-    expect(body).not.toContain('Play back this span');
+    expect(body).not.toContain('aria-label="Play back track ');
   });
 
   it('disables the playback action and names the missing history provider', () => {
@@ -285,7 +293,7 @@ describe('TracksPanel', () => {
       clock: { now: T0 + 7_200_000 },
     });
     expect(body).toContain('Playback needs a history provider plugin on the server.');
-    expect(body).toMatch(/aria-label="Play back this span"[^>]*disabled/);
+    expect(body).toMatch(/aria-label="Play back track Morning sail"[^>]*disabled/);
   });
 
   it('disables the playback action once the span is beyond the seven-day history', () => {
@@ -296,7 +304,7 @@ describe('TracksPanel', () => {
       clock: { now: T0 + 9 * 24 * 60 * 60 * 1000 },
     });
     expect(body).toContain('This track ended before that.');
-    expect(body).toMatch(/aria-label="Play back this span"[^>]*disabled/);
+    expect(body).toMatch(/aria-label="Play back track Morning sail"[^>]*disabled/);
   });
 
   it('explains memory-only persistence and gap-safe route conversion', () => {

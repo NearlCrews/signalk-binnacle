@@ -16,18 +16,18 @@ before you leave shore to use them without internet access.
 > advisory, cross-check your primary instruments, and carry independent means
 > of navigation.
 
-## What's new in 0.24.2
+## What's new in 0.24.3
 
-- **Find a tool faster.** Filter the menu by name, group, or setting.
-  Press `/` while the menu is open to jump to the filter.
-- **Review a passage.** Browse recorded tracks and preview GPX files
-  before importing them with a Signal K Tracks provider.
-- **See marine forecasts again.** The weather map shows waves, swell,
-  currents, and sea temperature wherever data is available.
-- **Track active alarms.** Acknowledged alarms stay visible until the
-  condition clears. Alarms also show their location when available.
+- **Reach MOB in full-screen Instruments.** Chart suggestions wait until
+  you return to the chart.
+- **Read collision alerts at larger text sizes.** Closest approach distance
+  and time stack when they need more room. Chart switches keep their names.
+- **Check readings at a glance.** Heading values show true or magnetic
+  reference, wind angles include degrees, and depth labels name the reference.
+- **See warnings in low light.** Dusk and night modes improve contrast for
+  badges and counts. Trend charts follow your text size and theme.
 
-[Release notes for 0.24.2](https://github.com/NearlCrews/signalk-binnacle/blob/main/CHANGELOG.md#v0242) · [Full changelog](https://github.com/NearlCrews/signalk-binnacle/blob/main/CHANGELOG.md)
+[Release notes for 0.24.3](https://github.com/NearlCrews/signalk-binnacle/blob/main/CHANGELOG.md#v0243) · [Full changelog](https://github.com/NearlCrews/signalk-binnacle/blob/main/CHANGELOG.md)
 
 ## Features
 

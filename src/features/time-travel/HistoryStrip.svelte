@@ -201,11 +201,11 @@ const liveMessage = $derived.by(() => {
         <button
           type="button"
           class="icon-btn step"
-          aria-label="Earlier"
+          aria-label="Earlier history sample"
           disabled={controller.scrubMs <= controller.from}
           onclick={() => controller.step(-1)}
         >
-          <ChevronLeft size={16} aria-hidden="true" />
+          <ChevronLeft size={18} aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -218,19 +218,19 @@ const liveMessage = $derived.by(() => {
           onclick={() => (controller.playing ? controller.pause() : controller.play())}
         >
           {#if controller.playing}
-            <Pause size={16} aria-hidden="true" />
+            <Pause size={18} aria-hidden="true" />
           {:else}
-            <Play size={16} aria-hidden="true" />
+            <Play size={18} aria-hidden="true" />
           {/if}
         </button>
         <button
           type="button"
           class="icon-btn step"
-          aria-label="Later"
+          aria-label="Later history sample"
           disabled={controller.scrubMs >= controller.to}
           onclick={() => controller.step(1)}
         >
-          <ChevronRight size={16} aria-hidden="true" />
+          <ChevronRight size={18} aria-hidden="true" />
         </button>
         <span class="track-wrap">
           <input

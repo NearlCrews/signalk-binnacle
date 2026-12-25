@@ -418,13 +418,12 @@ Reach for these before writing scoped CSS. Each lives in the named module.
   A problem that belongs to one readout shows inside its cell (dashed SOG and COG in the caution
   voice, Depth Paused, Chart north up). Every other problem goes in the Status cell (`StatusCell`, fed
   by `buildStatusNotices`), the first readout, always present and never resized:
-  - Calm, it reads All clear with the green connection dot, the light that used to sit in the bar's
-    edge.
-  - Otherwise it shows the worst problem's short word (red notices first, then amber, then news, each
-    in a fixed order that puts an alarm turned off, a collision mute, and silenced alarm sound ahead
-    of the missing readings) in amber or red text with a hairline ring of the same color (a tint fill would drop the
-    text below AA in dusk), and a neutral `.badge--strong` count of the rest, which sort at or below
-    its grade.
+  - Without a device notice, it reads **Link up** with the green connection dot. This describes the
+    Signal K connection only. During an emergency, **Alarm** replaces the dot and link label.
+  - With device notices, it shows the worst problem's short word. Red comes first, then amber,
+    then news. Within each grade, an alarm turned off, a collision mute, and silenced alarm sound
+    come before missing readings. Amber and red notices have a hairline ring of the same color.
+    A tint fill would drop the text below AA in dusk. A neutral `.badge--strong` counts the rest.
     Every word fits the narrowest column at `--text-lg`, which a browser test measures; a new notice
     needs a word that passes it.
   - A tap opens the Status list above the cell (`AnchoredMenu` as a dialog): one row per problem,
@@ -596,9 +595,10 @@ Reach for these before writing scoped CSS. Each lives in the named module.
   columns, the first label on the title's edge, so a wrapped second line keeps the same columns and
   a cell that does not apply right now names its state in place (the shallow strip's Limit reads
   Server zone, a passed contact's TCPA reads Passed) rather than leaving the row. The collision
-  strip sets each contact on the same three columns, so CPA and TCPA stack down the list, and the
-  nav strip's XTE is a double cell that holds its deviation track and steer cue whether or not the
-  boat is off track. `.actions` clusters a tool strip's trailing buttons. An alarm
+  strip aligns each contact's CPA and TCPA in the same columns. In a narrow safety rail,
+  each metric takes its own row to keep every digit and unit visible. The nav strip's XTE is a
+  double cell that holds its deviation track and steer cue whether or not the boat is off track.
+  `.actions` clusters a tool strip's trailing buttons. An alarm
   strip's safety actions are an `.action-group` instead: equal buttons sized to the widest label,
   one slot for each action the alarm offers, which holds its place once used. A done action leaves
   its word in its own slot (Acknowledged, Silenced, Muted here), a slot whose action stops applying

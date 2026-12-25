@@ -201,8 +201,10 @@ function grade(cell: PathCell, clock: ReactiveClock): TileValueState {
 
 // Per-source sample formatters for the detail's source rows: each renders one raw SI sample with
 // its unit the way the tile formats its own reading.
-function sampleBearing(value: unknown): string {
-  return `${formatBearingOr(asNumber(value))}°`;
+function headingText(value: unknown, path: string | undefined): string {
+  const degrees = formatBearingOr(asNumber(value));
+  if (degrees === PLACEHOLDER) return degrees;
+  return `${degrees}°${path === SK_PATHS.headingMagnetic ? 'M' : 'T'}`;
 }
 
 const unitSample =
@@ -304,7 +306,7 @@ const HDG_DEF: TileDef = {
   zonesPath: SK_PATHS.headingTrue,
   category: 'navigation',
   kind: 'numeric',
-  formatSample: sampleBearing,
+  formatSample: (value) => headingText(value, SK_PATHS.headingTrue),
   read({ vessel, store, clock }) {
     const trueCell = store.cell(SK_PATHS.headingTrue);
     const magCell = store.cell(SK_PATHS.headingMagnetic);
@@ -324,7 +326,6 @@ const HDG_DEF: TileDef = {
     } else if (magCell.epoch > 0) {
       gradingCell = magCell;
       value = asNumber(magCell.value);
-      referenceLabel = 'M';
       activePath = SK_PATHS.headingMagnetic;
     } else if (cogCell.epoch > 0) {
       gradingCell = cogCell;
@@ -339,7 +340,7 @@ const HDG_DEF: TileDef = {
     const state = grade(gradingCell, clock);
     return {
       state,
-      value: value !== undefined ? `${formatBearingOr(value)}°` : PLACEHOLDER,
+      value: headingText(value, activePath),
       unit: '',
       siValue: value,
       referenceLabel,

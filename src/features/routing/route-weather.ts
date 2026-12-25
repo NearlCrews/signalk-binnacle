@@ -113,9 +113,12 @@ export function routeWindAt(
   };
 }
 
-// The compact per-leg forecast line ("Wind 9.7 kn gust 19.4 from 240"); the template appends the
-// degree marks. Display-edge conversion only, honoring the units preference's speed category.
-export function windLineText(sample: RouteWindSample, units: UnitsSelection): string {
-  const gust = sample.gustMps === undefined ? '' : ` gust ${formatSpeedOr(sample.gustMps, units)}`;
-  return `Wind ${formatSpeedOr(sample.speedMps, units)} ${speedUnit(units)}${gust} from ${formatBearingOr(sample.directionFromRad)}`;
+// Return separate readouts so only the digits use the chartplotter's numeric typeface.
+export function windLineParts(sample: RouteWindSample, units: UnitsSelection) {
+  return {
+    speed: formatSpeedOr(sample.speedMps, units),
+    unit: speedUnit(units),
+    gust: sample.gustMps === undefined ? undefined : formatSpeedOr(sample.gustMps, units),
+    from: formatBearingOr(sample.directionFromRad),
+  };
 }

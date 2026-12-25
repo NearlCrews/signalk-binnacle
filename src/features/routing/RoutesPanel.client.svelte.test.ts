@@ -94,7 +94,7 @@ function mountPanel(overrides: Partial<ComponentProps<typeof RoutesPanel>> = {})
       [...target.querySelectorAll('[role="group"] .confirm-text')].map((node) =>
         node.textContent?.trim(),
       ),
-    armStop: () => clickLabel('Stop navigation'),
+    armStop: () => clickLabel('Stop navigation on route Passage'),
     cancelConfirmation: () => {
       const cancel = target.querySelector<HTMLButtonElement>('.confirm button:not(.btn-danger)');
       if (!cancel) throw new Error('no confirmation open');
@@ -108,7 +108,7 @@ function mountPanel(overrides: Partial<ComponentProps<typeof RoutesPanel>> = {})
       flushSync();
     },
     hasStopControl: () =>
-      target.querySelector('button[aria-label="Stop navigation"]') !== null ||
+      target.querySelector('button[aria-label="Stop navigation on route Passage"]') !== null ||
       byText('Stop navigation') !== undefined,
   };
 }
@@ -136,7 +136,7 @@ describe('RoutesPanel stop', () => {
   it('keeps one card confirmation open at a time', () => {
     const panel = mountPanel();
     panel.armStop();
-    panel.clickLabel('Start navigation on route');
+    panel.clickLabel('Start navigation on route Return');
     expect(panel.questions()).toEqual([
       'Start navigation on Return? Check the route before relying on it.',
     ]);
@@ -147,11 +147,11 @@ describe('RoutesPanel stop', () => {
 
   it('drops a navigation question when another station changes the route or starts it', () => {
     const panel = mountPanel();
-    panel.clickLabel('Start navigation on route');
+    panel.clickLabel('Start navigation on route Return');
     panel.props.routes = [route, { ...spare, waypoints: [...spare.waypoints].reverse() }];
     flushSync();
     expect(panel.question()).toBeUndefined();
-    panel.clickLabel('Start navigation on route');
+    panel.clickLabel('Start navigation on route Return');
     panel.props.activeId = spare.id;
     flushSync();
     expect(panel.question()).toBeUndefined();
@@ -228,7 +228,7 @@ describe('RoutesPanel confirmations', () => {
     panel.click('Delete route');
     expect(panel.questions()).toEqual(['Delete this route and stop navigating?']);
 
-    panel.clickLabel('Start navigation on route');
+    panel.clickLabel('Start navigation on route Return');
 
     expect(panel.questions()).toEqual([
       'Start navigation on Return? Check the route before relying on it.',
@@ -237,7 +237,7 @@ describe('RoutesPanel confirmations', () => {
 
   it('cancels a navigation question when a delete is armed elsewhere', () => {
     const panel = mountPanel();
-    panel.clickLabel('Start navigation on route');
+    panel.clickLabel('Start navigation on route Return');
     panel.openMenu('Passage');
     panel.click('Delete route');
 
@@ -386,7 +386,7 @@ describe('RoutesPanel cancellation focus', () => {
     'returns canceled %s to the corresponding saved-route action',
     async (action) => {
       const panel = mountPanel();
-      if (action === 'start') panel.clickLabel('Start navigation on route');
+      if (action === 'start') panel.clickLabel('Start navigation on route Return');
       else if (action === 'stop') panel.armStop();
       else {
         panel.openMenu('Passage');
@@ -397,9 +397,9 @@ describe('RoutesPanel cancellation focus', () => {
 
       const label =
         action === 'start'
-          ? 'Start navigation on route'
+          ? 'Start navigation on route Return'
           : action === 'stop'
-            ? 'Stop navigation'
+            ? 'Stop navigation on route Passage'
             : 'More actions for Passage';
       expect(document.activeElement).toBe(
         panel.target.querySelector(`button[aria-label="${label}"]`),
@@ -459,7 +459,7 @@ describe('RoutesPanel cancellation focus', () => {
     );
     panel.props.onActivate = vi.fn(() => destination?.focus());
     flushSync();
-    panel.clickLabel('Start navigation on route');
+    panel.clickLabel('Start navigation on route Return');
     panel.click('Start navigation');
     await tick();
 

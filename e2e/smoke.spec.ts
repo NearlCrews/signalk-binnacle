@@ -778,7 +778,9 @@ test('offline areas explain removed chart sources before re-download', async ({ 
   await expect(
     panel.getByText('One included chart is no longer available from Chart Locker.'),
   ).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Download this area again' })).toBeDisabled();
+  await expect(
+    panel.getByRole('button', { name: 'Download area Passage again', exact: true }),
+  ).toBeDisabled();
   await panel.getByRole('button', { name: 'Area details' }).click();
   await expect(panel.getByText('retired-chart (unavailable)')).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Adjust a copy' })).toBeEnabled();

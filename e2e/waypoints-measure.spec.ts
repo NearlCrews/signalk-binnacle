@@ -172,7 +172,9 @@ test('waypoints loads without the stream and confirms navigation on a narrow scr
   await page.getByRole('button', { name: 'Waypoints' }).click();
   const panel = page.getByRole('complementary', { name: 'Waypoints' });
   await expect(panel.getByText('Harbor entrance')).toBeVisible();
-  await panel.getByRole('button', { name: 'Navigate to waypoint' }).click();
+  await panel
+    .getByRole('button', { name: 'Navigate to waypoint Harbor entrance', exact: true })
+    .click();
   const confirm = panel.getByRole('group', { name: /Start navigation to Harbor entrance/ });
   await expect(confirm).toBeVisible();
   expect(destinationWrites).toBe(0);

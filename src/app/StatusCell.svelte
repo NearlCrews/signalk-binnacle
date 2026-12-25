@@ -24,12 +24,16 @@ let surface = $state<HTMLElement>();
 
 const worst = $derived(notices[0]);
 const others = $derived(notices.slice(1));
+// Dedicated alarms live on the safety rail, outside the device notices. A healthy
+// Signal K link says nothing about hazards, including an acknowledged collision.
+const tone = $derived(worst?.tone ?? (emergency ? 'alarm' : undefined));
+const summary = $derived(worst?.title ?? (emergency ? 'Active safety alarm' : connectionTitle));
 const toneClass = $derived(
-  worst === undefined
+  tone === undefined
     ? undefined
-    : worst.tone === 'info'
+    : tone === 'info'
       ? 'status-cell--info'
-      : `data-cell--${worst.tone} status-cell--${worst.tone}`,
+      : `data-cell--${tone} status-cell--${tone}`,
 );
 
 function close(restoreFocus: boolean): void {
@@ -157,7 +161,7 @@ $effect(() => {
   onFocusLeft={() => close(false)}
 >
   {#if notices.length === 0}
-    <p class="status-calm">{connectionTitle}</p>
+    <p class="status-calm">{summary}</p>
   {:else}
     <ul class="bare-list status-rows">
       {#each notices as notice (notice.id)}
@@ -200,7 +204,7 @@ $effect(() => {
   aria-haspopup="dialog"
   aria-expanded={open}
   aria-controls={open ? 'status-list' : undefined}
-  title={worst?.title ?? connectionTitle}
+  title={summary}
   onclick={toggle}
 >
   <span class="data-cell-label status-label">
@@ -214,9 +218,11 @@ $effect(() => {
   <span class="data-cell-value">
     {#if worst}
       <span class="word">{worst.word}</span>
+    {:else if emergency}
+      <span class="word">Alarm</span>
     {:else}
       <span class="status-dot" aria-hidden="true"></span>
-      <span class="word calm-word">All clear</span>
+      <span class="word calm-word">Link up</span>
     {/if}
   </span>
   {#if others.length > 0}

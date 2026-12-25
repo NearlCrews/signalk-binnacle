@@ -84,7 +84,7 @@ export default defineConfig({
     {
       name: 'webkit-live-safety',
       testMatch: [/mariner-helm\.spec\.ts/, /operational-ui\.spec\.ts/],
-      grep: /MOB actions stay reachable with Forecast|stale GPS stops|server staleness declaration|emergency action inside phone Trends|maximum dimming and touch lock/,
+      grep: /MOB actions stay reachable with Forecast|stale GPS stops|server staleness declaration|emergency action inside phone (?:Trends|Instruments)|collision metrics stay complete|maximum dimming and touch lock/,
       use: { ...devices['Desktop Safari'], baseURL: FIXTURE_ORIGIN },
     },
     {

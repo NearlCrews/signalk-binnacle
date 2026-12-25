@@ -519,9 +519,9 @@ onDestroy(() => {
       >
         Here
         {#if conditionsOpen}
-          <ChevronUp size={14} aria-hidden="true" />
+          <ChevronUp size={16} aria-hidden="true" />
         {:else}
-          <ChevronDown size={14} aria-hidden="true" />
+          <ChevronDown size={16} aria-hidden="true" />
         {/if}
       </button>
     {/snippet}
@@ -543,7 +543,7 @@ onDestroy(() => {
       title="Weather layers"
       onclick={() => (layerMenuOpen = !layerMenuOpen)}
     >
-      <Layers size={20} aria-hidden="true" />
+      <Layers size={18} aria-hidden="true" />
       {#if activeCount > 0}
         <span class="layer-count" aria-hidden="true">{activeCount}</span>
       {/if}
@@ -628,10 +628,10 @@ onDestroy(() => {
           <button
             type="button"
             class="icon-btn readout-close"
-            aria-label="Dismiss readout"
+            aria-label="Dismiss weather readout"
             onclick={pointReadout.dismiss}
           >
-            <X size={14} aria-hidden="true" />
+            <X size={18} aria-hidden="true" />
           </button>
         {:else if readoutPending}
           <span class="readout-line">Fetching conditions</span>
@@ -833,7 +833,7 @@ onDestroy(() => {
 }
 .map-note--readout {
   position: relative;
-  padding-inline-end: var(--space-5);
+  padding-inline-end: var(--control-size);
   color: var(--text);
 }
 .readout-cells {
@@ -878,6 +878,8 @@ onDestroy(() => {
   flex-direction: column;
   gap: 0.35rem;
   max-block-size: 42%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   min-inline-size: 0;
   padding: 0.45rem 0.6rem;
   border-block-start: 1px solid var(--border);

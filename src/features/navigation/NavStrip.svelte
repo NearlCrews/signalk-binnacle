@@ -1,6 +1,6 @@
 <script lang="ts">
 import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
-import Settings2 from '@lucide/svelte/icons/settings-2';
+import Settings from '@lucide/svelte/icons/settings';
 import SkipBack from '@lucide/svelte/icons/skip-back';
 import SkipForward from '@lucide/svelte/icons/skip-forward';
 import X from '@lucide/svelte/icons/x';
@@ -245,7 +245,7 @@ const eta = $derived.by(() => {
             aria-expanded={settingsOpen}
             onclick={toggleSettings}
           >
-            <Settings2 size={16} aria-hidden="true" />
+            <Settings size={18} aria-hidden="true" />
           </button>
           <AnchoredMenu
             open={settingsOpen}
@@ -296,7 +296,7 @@ const eta = $derived.by(() => {
                           onSetTargetArrivalTime(undefined);
                         }}
                       >
-                        <X size={16} aria-hidden="true" />
+                        <X size={18} aria-hidden="true" />
                       </button>
                     {/if}
                   </div>
@@ -344,7 +344,7 @@ const eta = $derived.by(() => {
               onSkip(-1);
             }}
           >
-            <SkipBack size={16} aria-hidden="true" />
+            <SkipBack size={18} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -358,7 +358,7 @@ const eta = $derived.by(() => {
               onSkip(1);
             }}
           >
-            <SkipForward size={16} aria-hidden="true" />
+            <SkipForward size={18} aria-hidden="true" />
           </button>
         </div>
       {/if}

@@ -182,6 +182,27 @@ describe('StatusCell list', () => {
     await expect.poll(list).toBeNull();
   });
 
+  it('shows an active safety alarm in place of link health without masking device notices', () => {
+    const { props, cell } = setup([]);
+    props.emergency = true;
+    flushSync();
+    expect(cell.textContent).toContain('Alarm');
+    expect(cell.title).toBe('Active safety alarm');
+    expect(cell.classList.contains('status-cell--alarm')).toBe(true);
+    expect(cell.querySelector('.status-dot')).toBeNull();
+
+    props.notices = [notice({ id: 'offline', word: 'Offline', tone: 'alarm' })];
+    flushSync();
+    expect(cell.textContent).toContain('Offline');
+
+    props.notices = [];
+    props.emergency = false;
+    flushSync();
+    expect(cell.textContent).toContain('Link up');
+    expect(cell.classList.contains('status-cell--alarm')).toBe(false);
+    expect(cell.querySelector('.status-dot')).not.toBeNull();
+  });
+
   it('gets out of the way of a safety alarm', async () => {
     const { props, cell } = setup([notice({ id: 'offline', tone: 'alarm' })]);
     await openList(cell);

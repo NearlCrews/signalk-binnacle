@@ -23,7 +23,7 @@ import {
   routeForecastContext,
   routeWindAt,
   routeWindUnavailableReason,
-  windLineText,
+  windLineParts,
 } from './route-weather';
 
 interface Props {
@@ -136,7 +136,7 @@ function endpointName(fromIndex: number): string {
 // rather than recomputed inside each row's render.
 interface LegForecast {
   afterDark: boolean;
-  windLine: string | undefined;
+  windLine: ReturnType<typeof windLineParts> | undefined;
   windUnavailable?: string;
 }
 const legForecasts: LegForecast[] = $derived.by(() =>
@@ -152,7 +152,7 @@ const legForecasts: LegForecast[] = $derived.by(() =>
       weatherGrid === undefined ? undefined : routeWindAt(weatherGrid, latitude, longitude, at);
     return {
       afterDark: isAfterDark(at, latitude, longitude),
-      windLine: wind === undefined ? undefined : windLineText(wind, units),
+      windLine: wind === undefined ? undefined : windLineParts(wind, units),
       windUnavailable:
         weatherGrid && wind === undefined ? routeWindUnavailableReason(weatherGrid, at) : undefined,
     };
@@ -200,7 +200,7 @@ const forecastContext = $derived(routeForecastContext(weatherGrid, weatherStatus
 <label class="field-row">
   <span class="field-row-name">Departure</span>
   <input
-    class="input"
+    class="input departure"
     type="datetime-local"
     bind:value={departureLocal}
     aria-label="Departure date and time"
@@ -255,9 +255,14 @@ const forecastContext = $derived(routeForecastContext(weatherGrid, weatherStatus
         <span class="muted-note">{forecast.windUnavailable}</span>
       {/if}
       {#if forecast.windLine !== undefined}
-        <span class="num" title="Forecast wind at this point's planned arrival time, degrees true"
-          >{forecast.windLine}&deg;T</span
-        >
+        {@const wind = forecast.windLine}
+        <span title="Forecast wind at this point's planned arrival time, degrees true">
+          Wind <span class="num">{wind.speed}</span> {wind.unit}
+          {#if wind.gust !== undefined}
+            gust <span class="num">{wind.gust}</span>
+          {/if}
+          from <span class="num">{wind.from}</span>&deg;T
+        </span>
       {/if}
     </span>
   {/if}
@@ -266,7 +271,9 @@ const forecastContext = $derived(routeForecastContext(weatherGrid, weatherStatus
   <div class="forecast-context">
     <p class="muted-note" class:sev-warning={forecastContext.degraded}>{forecastContext.text}</p>
     {#if onOpenForecast}
-      <button type="button" class="btn btn-ghost" onclick={onOpenForecast}>Open Forecast</button>
+      <div class="panel-controls">
+        <button type="button" class="btn btn-ghost" onclick={onOpenForecast}>Open Forecast</button>
+      </div>
     {/if}
   </div>
   <ol class="legs bare-list" aria-label="Legs">
@@ -299,6 +306,15 @@ const forecastContext = $derived(routeForecastContext(weatherGrid, weatherStatus
 {/if}
 
 <style>
+.departure {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  font-family: var(--font-mono);
+}
+.forecast-context {
+  display: grid;
+  gap: var(--space-2);
+}
 .forecast-context p {
   margin: 0;
 }

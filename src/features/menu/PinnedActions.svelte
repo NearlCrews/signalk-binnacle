@@ -109,8 +109,11 @@ onMount(() => {
   const observer = new ResizeObserver(scheduleMeasure);
   observer.observe(element);
   observer.observe(document.documentElement);
+  // A font swap can change the measured cells without resizing the bar itself.
+  document.fonts?.addEventListener('loadingdone', scheduleMeasure);
   measure();
   return () => {
+    document.fonts?.removeEventListener('loadingdone', scheduleMeasure);
     observer.disconnect();
     if (frame !== undefined) cancelAnimationFrame(frame);
   };
@@ -222,7 +225,7 @@ $effect(() => {
             <UnavailableHint
               hint={action.available === false ? action.unavailableHint : undefined}
             />
-            <MenuItemIcon item={action} size={16} />
+            <MenuItemIcon item={action} size={18} />
             {action.label}
             <MenuItemCount item={action} />
           </button>

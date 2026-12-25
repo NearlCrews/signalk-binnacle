@@ -1,5 +1,6 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
+import { PLACEHOLDER } from '$shared/lib';
 import type { ZoneState } from '$shared/signalk';
 import INSTRUMENTS_CSS from '../../styles/instruments.css?raw';
 import TOKENS_CSS from '../../styles/tokens.css?raw';
@@ -184,10 +185,16 @@ describe('WindTile', () => {
     expect(html).toContain('<span class="visually-hidden">Open details</span>');
   });
 
-  it('shows formatted angle text beside speed', () => {
-    const html = windBody({ label: 'AWS', reading: WIND_LIVE, zone: normal, sensorGloss: GLOSS });
-    // angleRad = π/2 → starboard 90°, formatSignedAngleOr → 'S 90'
-    expect(html).toContain('S 90');
+  it.each([
+    [Math.PI / 2, 'S 90°'],
+    [-Math.PI / 4, 'P 45°'],
+    [0, '0°'],
+    [undefined, PLACEHOLDER],
+  ] as const)('marks valid relative angles in degrees (%s)', (angleRad, text) => {
+    const reading = { ...WIND_LIVE, angleRad };
+    const html = windBody({ label: 'AWS', reading, zone: normal, sensorGloss: GLOSS });
+    expect(html).toContain(text);
+    expect(html).not.toContain(`${PLACEHOLDER}°`);
   });
 
   it('renders sensorGloss and no SVG when state is never', () => {

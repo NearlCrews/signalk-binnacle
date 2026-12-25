@@ -95,28 +95,28 @@ let confirmingGoTo = $state(false);
         class="menu-item item"
         onclick={() => (confirmingGoTo = true)}
       >
-        <Navigation size={16} aria-hidden="true" />
+        <Navigation size={18} aria-hidden="true" />
         Go to here
       </button>
       <button type="button" role="menuitem" class="menu-item item" onclick={onStartRoute}>
-        <Route size={16} aria-hidden="true" />
+        <Route size={18} aria-hidden="true" />
         Start a route here
       </button>
       {#if onDropWaypoint}
         <button type="button" role="menuitem" class="menu-item item" onclick={onDropWaypoint}>
-          <MapPin size={16} aria-hidden="true" />
+          <MapPin size={18} aria-hidden="true" />
           Drop waypoint
         </button>
       {/if}
       {#if onAddNote}
         <button type="button" role="menuitem" class="menu-item item" onclick={onAddNote}>
-          <NotebookPen size={16} aria-hidden="true" />
+          <NotebookPen size={18} aria-hidden="true" />
           Add note here
         </button>
       {/if}
       {#if onMeasureFrom}
         <button type="button" role="menuitem" class="menu-item item" onclick={onMeasureFrom}>
-          <Ruler size={16} aria-hidden="true" />
+          <Ruler size={18} aria-hidden="true" />
           Measure from here
         </button>
       {/if}

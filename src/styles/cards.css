@@ -297,6 +297,9 @@
 .nav-metric .num {
   color: var(--text);
 }
+.nav-row[aria-current="true"],
+.nav-row[aria-current="true"] .nav-metrics,
+.nav-row[aria-current="true"] .num,
 .saved li.active .card-stats .num {
   color: var(--accent-tint-text);
 }

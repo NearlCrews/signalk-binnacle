@@ -2,6 +2,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import { PersistedValue } from '$shared/settings';
 import type { AuthController } from '$shared/signalk';
+import { visibleText } from '$shared/testing';
 import RoutesPanel from './RoutesPanel.svelte';
 
 const route = {
@@ -90,32 +91,34 @@ describe('RoutesPanel', () => {
       windU: fill(0),
       windV: fill(-5),
     };
-    expect(renderPanel({ working: route, weatherGrid })).toContain('Wind 9.7 kn from 000');
-    expect(renderPanel({ working: route })).not.toContain('Wind 9.7');
+    expect(visibleText(renderPanel({ working: route, weatherGrid }))).toContain(
+      'Wind 9.7 kn from 000',
+    );
+    expect(visibleText(renderPanel({ working: route }))).not.toContain('Wind 9.7');
   });
 
   it('disables conflicting route mutations while an operation is in flight', () => {
     const body = renderPanel({ routes: [route], busy: true });
     expect(body).toMatch(/<button[^>]*disabled[^>]*>[^<]*<svg[^>]*>[\s\S]*?New route/);
-    expect(body).toMatch(/aria-label="Start navigation on route"[^>]*disabled/);
+    expect(body).toMatch(/aria-label="Start navigation on route Passage"[^>]*disabled/);
     expect(body).toContain('aria-label="More actions for Passage"');
   });
 
   it('labels the route-name action and activation by their actual behavior', () => {
     const body = renderPanel({ routes: [route] });
     expect(body).toContain('title="Show the entire route on the chart"');
-    expect(body).toContain('aria-label="Start navigation on route"');
+    expect(body).toContain('aria-label="Start navigation on route Passage"');
   });
 
   it('offers the active route a stop control that opens a confirmation rather than stopping', () => {
     const body = renderPanel({ routes: [route], activeId: route.id });
-    expect(body).toContain('aria-label="Stop navigation"');
+    expect(body).toContain('aria-label="Stop navigation on route Passage"');
     expect(body).not.toContain('Stop navigating Passage?');
   });
 
   it('disables route writes without write access while keeping read actions available', () => {
     const body = renderPanel({ auth: { writeBlocked: true }, routes: [route] });
-    expect(body).toMatch(/aria-label="Start navigation on route"[^>]*disabled/);
+    expect(body).toMatch(/aria-label="Start navigation on route Passage"[^>]*disabled/);
     expect(body).toContain('This display has read-only access');
     expect(body).toContain('aria-label="More actions for Passage"');
   });

@@ -24,8 +24,7 @@
 }
 /* Alarm-grade strips outweigh the informational route strip: a heavier border, a light wash of the
    grade color, and the larger title. The wash is 10 percent over the strip's own surface, which
-   keeps the grade-colored title at 5:1 in dusk; the shared 18 percent tints fall under 4.5:1
-   there. */
+   keeps the grade-colored title at 5:1 in dusk; independent of the tint used for badges. */
 .bottom-strip--alarm,
 .bottom-strip--warning {
   border-width: 2px;

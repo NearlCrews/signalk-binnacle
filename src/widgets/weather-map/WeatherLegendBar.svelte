@@ -102,7 +102,6 @@ const { legends, radarNote }: Props = $props();
 .legend-note {
   flex-basis: 100%;
   font-size: var(--text-xs);
-  font-style: italic;
   color: var(--text-muted);
 }
 </style>

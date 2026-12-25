@@ -40,7 +40,9 @@ The next time you open the menu, all groups are visible again.
 - Long press, right-click, the Context Menu key, and Shift+F10 open chart actions. Keyboard actions
   use the chart center.
 
-- **Layers and charts** opens to chart sources first. Signal K chart discovery can be retried without
+- **Layers and charts** opens to chart sources first. At larger text sizes, the controls can
+  move below the layer name. Use the sliders icon for opacity and the gear for settings.
+  Signal K chart discovery can be retried without
   removing the last loaded sources. A broken source cannot stop the chart from opening. URL-backed
   PMTiles imports accept bounded HTTP or HTTPS URLs, validate metadata, and persist locally. Plain
   URLs may sync when Signal K writes are available. Every query-bearing URL defaults to device-only,
@@ -63,7 +65,8 @@ The next time you open the menu, all groups are visible again.
   Charts tab says so at the top and states that depth shading does not count as a chart, and a
   line beside Add a chart sets expectations outside US waters. In US waters with no chart on, a
   dismissible chart-corner banner offers to turn NOAA ENC on, graded against the boat's own fix
-  and NOAA's published regional coverage, and it stays quiet while a panel is open.
+  and NOAA's published regional coverage. The offer waits while a menu, panel, or editor is open,
+  including full-screen Instruments.
 - **Offline charts** stays visible without Chart Locker and explains installation, startup, access,
   and chart-loading requirements. It manages saved areas, automatic caching, installed charts, and
   storage. The installation probe distinguishes a missing plugin, refused access, and a service or
@@ -340,7 +343,10 @@ When planning a passage, **Use current time** resets the departure to the local 
   (SOG, HDG, AWS) over the quiet long name, states render as tinted chips (Alarm outranks Stale,
   and Stale outranks a zone Warning computed from the untrusted value), a stale tile keeps its
   retained number at muted contrast with its age on the secondary line, and the wind tile's angle
-  freshness folds into the same chip line. Customize can show, hide, and reorder tiles,
+  freshness folds into the same chip line. Heading shows **°T** for true or **°M** for magnetic.
+  A **COG** label means the tile is showing course over ground in place of heading. Relative
+  wind angles use **P** for port and **S** for starboard, such as **S 47°**.
+  Customize can show, hide, and reorder tiles,
   including bounded discovered batteries, engines, tanks, solar controllers, and cabin sensors. A
   Rescan checks the live Signal K model first. When a registered history provider is available, it
   also checks the preceding year for concrete paths that populated under `vessels.self`, so seasonal
@@ -368,6 +374,7 @@ When planning a passage, **Use current time** resets the departure to the local 
   with **Move up** and **Move down**. Invalid numeric settings restore the last valid value and
   announce the rejected entry.
 - **Data trends** shows zero to eight profile-owned instrument trends in saved order.
+  Axis labels follow the display text size and the crosshair follows the theme.
   Customize groups the available readings by category, supports touch and keyboard reordering, keeps
   unavailable saved selections removable, and disables a ninth addition without hiding it. Opening
   the panel discovers live dynamic instruments even when the Instrument dock has never opened. Rescan also
@@ -476,11 +483,14 @@ When planning a passage, **Use current time** resets the departure to the local 
   a narrow phone sets each label beside its value so the bar stays short.
 - A problem with one readout shows in its own cell: dashed SOG and COG in the caution voice while the
   fix is lost, Depth Paused while the shallow watch is paused, Last fix with its age on the position,
-  and the anchor, shallow, and autopilot states in their cells. Every problem also reaches the
-  Status cell, which never moves or changes size: calm, it reads All clear with the green connection
-  dot; otherwise it shows the worst problem's short word, in red for a dropped link, Offline, or
-  failed radar and amber for a caution, with a count of the rest. A tap opens the Status list, every
-  problem worst first with its explanation and action: Data link failed with Retry, a lost or
+  and the anchor, shallow, and autopilot states in their cells. The Status cell stays in place.
+  The depth label uses **Keel**, **Surf**, or **Xdr** for depth below the keel, surface, or
+  transducer. Tap the reading for the full reference or the current warning.
+  **Link up** and the green dot indicate the Signal K connection only. An emergency replaces them
+  with **Alarm**. Device notices take priority in this cell, with the worst problem in red for a
+  dropped link, Offline, or failed radar and amber for a caution, plus a count of the rest.
+  Tap for the full list, worst first, with an explanation and action for each problem.
+  The list includes Data link failed with Retry, a lost or
   silent connection with Reconnect, Offline, No GPS fix, Waiting for GPS with Help, a collision or
   shallow water alarm turned off with Turn on, a collision alarm mute with Unmute, a paused shallow watch, the alerts count (warn and alert grades, which sound
   nothing and raise no strip; Open Alarms), unassessed AIS targets with Open AIS, a weather warning

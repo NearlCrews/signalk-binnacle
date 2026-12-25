@@ -66,6 +66,7 @@ describe('SavedRegionsView', () => {
         },
       },
     });
+    expect(html).toContain('aria-label="Download progress for Passage"');
     expect(html).toContain('aria-valuenow="7"');
     expect(html).toContain('70% complete');
     expect(html).toContain('2 tiles saved, 5 empty tiles skipped');
@@ -84,7 +85,7 @@ describe('SavedRegionsView', () => {
   it('offers a status retry after a recovery poll loses contact', () => {
     const html = body(savedRegion, true);
     expect(html).toContain('Download status is unavailable');
-    expect(html).toContain('aria-label="Retry area status"');
+    expect(html).toContain('aria-label="Retry area status for Passage"');
     expect(html).not.toContain('Starting download');
   });
 
@@ -111,7 +112,7 @@ describe('SavedRegionsView', () => {
     });
     expect(html).toContain('One included chart is no longer available from Chart Locker');
     expect(html).toContain('Retired chart (unavailable)');
-    expect(html).toMatch(/aria-label="Download this area again"[^>]*disabled/);
+    expect(html).toMatch(/aria-label="Download area Passage again"[^>]*disabled/);
     expect(html).toContain('Adjust a copy');
   });
 });

@@ -313,8 +313,8 @@ function cancelDelete(id: string): void {
   void restoreFocusAfterCancel(() => {
     const row = document.getElementById(`${panelId}-actions-${encodeURIComponent(id)}`);
     return (
-      row?.querySelector<HTMLButtonElement>('button[aria-label="Delete track"]:not(:disabled)') ??
-      row?.querySelector<HTMLButtonElement>('button[aria-label="Download track file"]') ??
+      row?.querySelector<HTMLButtonElement>('button[data-track-action="delete"]:not(:disabled)') ??
+      row?.querySelector<HTMLButtonElement>('button[data-track-action="download"]') ??
       undefined
     );
   });
@@ -663,7 +663,7 @@ function setColorMode(mode: TrackSettings['colorMode']): void {
             <button
               type="button"
               class="icon-btn"
-              aria-label="Play back this span"
+              aria-label={`Play back track ${track.name}`}
               title={playbackAvailable === false
                 ? 'Playback needs a history provider plugin on the server.'
                 : beyondHistory
@@ -678,7 +678,8 @@ function setColorMode(mode: TrackSettings['colorMode']): void {
           <button
             type="button"
             class="icon-btn"
-            aria-label="Download track file"
+            aria-label={`Download track file for ${track.name}`}
+            data-track-action="download"
             title="Download track file (.geojson)"
             onclick={() => onExport(track)}
           >
@@ -687,7 +688,8 @@ function setColorMode(mode: TrackSettings['colorMode']): void {
           <button
             type="button"
             class="icon-btn icon-btn--danger"
-            aria-label="Delete track"
+            aria-label={`Delete track ${track.name}`}
+            data-track-action="delete"
             title="Delete"
             onclick={() => armAction({ deleteId: track.id })}
             disabled={writesDisabled}

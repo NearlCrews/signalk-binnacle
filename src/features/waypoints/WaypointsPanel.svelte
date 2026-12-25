@@ -210,12 +210,14 @@ function confirmNavigation(): void {
   minimize.collapse();
 }
 
-function cancelRowAction(label: 'Navigate to waypoint' | 'Delete waypoint'): void {
+function cancelRowAction(action: 'navigate' | 'delete'): void {
   const card = document.activeElement?.closest<HTMLElement>('.card-frame');
-  if (label === 'Navigate to waypoint') confirmingNavigate = undefined;
+  if (action === 'navigate') confirmingNavigate = undefined;
   else armedDelete.cancel();
   void restoreFocusAfterCancel(() => {
-    const trigger = card?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+    const trigger = card?.querySelector<HTMLButtonElement>(
+      `button[data-waypoint-action="${action}"]`,
+    );
     return trigger && !trigger.disabled
       ? trigger
       : (card?.querySelector<HTMLButtonElement>('button.name') ?? undefined);
@@ -389,13 +391,13 @@ $effect(() => {
           question={`Start navigation to ${waypoint.name}? Check the destination before relying on it.`}
           confirmLabel="Start navigation"
           onConfirm={confirmNavigation}
-          onCancel={() => cancelRowAction('Navigate to waypoint')}
+          onCancel={() => cancelRowAction('navigate')}
         />
       {:else if armedDelete.isArmed(waypoint.id)}
         <InlineConfirm
           question="Delete this waypoint?"
           onConfirm={() => armedDelete.confirm(waypoint.id)}
-          onCancel={() => cancelRowAction('Delete waypoint')}
+          onCancel={() => cancelRowAction('delete')}
         />
       {:else}
         <div class="actions">
@@ -403,7 +405,8 @@ $effect(() => {
             <button
               type="button"
               class="icon-btn"
-              aria-label="Navigate to waypoint"
+              aria-label={`Navigate to waypoint ${waypoint.name}`}
+              data-waypoint-action="navigate"
               title="Start navigating to this waypoint"
               onclick={() => armNavigation(waypoint)}
               disabled={navigationDisabled}
@@ -414,7 +417,7 @@ $effect(() => {
           <button
             type="button"
             class="icon-btn"
-            aria-label="Edit waypoint"
+            aria-label={`Edit waypoint ${waypoint.name}`}
             title="Edit"
             onclick={() => onEdit(waypoint)}
             disabled={writesDisabled}
@@ -424,7 +427,8 @@ $effect(() => {
           <button
             type="button"
             class="icon-btn icon-btn--danger"
-            aria-label="Delete waypoint"
+            aria-label={`Delete waypoint ${waypoint.name}`}
+            data-waypoint-action="delete"
             title="Delete"
             onclick={() => armDelete(waypoint.id)}
             disabled={writesDisabled}

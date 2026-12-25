@@ -14,11 +14,10 @@ interface Props {
 
 const { times, values, theme, onHoverIndex }: Props = $props();
 
-const CHART_HEIGHT = 120;
-const YAXIS_SIZE = 52;
 const FALLBACK_WIDTH = 280;
 
 let host: HTMLDivElement | undefined = $state();
+let height = $state(0);
 let chart = $state.raw<uPlot | undefined>();
 
 // Read live rather than resolved once at build: uPlot re-invokes the stroke callbacks below on
@@ -28,8 +27,12 @@ function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || 'currentColor';
 }
 
-function makeChart(el: HTMLDivElement, width: number): uPlot {
+function makeChart(el: HTMLDivElement, width: number, height: number): uPlot {
+  // uPlot parses integer pixel fonts and caches them at construction. The host is sized
+  // in em, so its height binding also catches text scaling without a width change.
+  const axisPx = Math.ceil(Number.parseFloat(getComputedStyle(el).fontSize));
   const axis: uPlot.Axis = {
+    font: `${axisPx}px ${cssVar('--font-mono')}`,
     stroke: () => cssVar('--text-muted'),
     grid: { stroke: () => cssVar('--border'), width: 1 },
     ticks: { stroke: () => cssVar('--border'), width: 1 },
@@ -37,7 +40,7 @@ function makeChart(el: HTMLDivElement, width: number): uPlot {
   return new uPlot(
     {
       width,
-      height: CHART_HEIGHT,
+      height,
       scales: { x: { time: true } },
       series: [
         {},
@@ -48,7 +51,10 @@ function makeChart(el: HTMLDivElement, width: number): uPlot {
           points: { show: false },
         },
       ],
-      axes: [axis, { ...axis, size: YAXIS_SIZE }],
+      axes: [
+        { ...axis, space: 6 * axisPx, size: 4 * axisPx },
+        { ...axis, space: 2.5 * axisPx, size: Math.ceil(4.5 * axisPx) },
+      ],
       legend: { show: false },
       cursor: { show: true, points: { show: true } },
       hooks: {
@@ -66,13 +72,14 @@ function makeChart(el: HTMLDivElement, width: number): uPlot {
 
 $effect(() => {
   const el = host;
-  if (!el) return;
+  const chartHeight = height;
+  if (!el || !chartHeight) return;
   // Data changes are handled by setData below. Keep them out of this lifecycle effect so a new
   // recorder sample updates the existing canvas instead of destroying and rebuilding uPlot.
-  chart = untrack(() => makeChart(el, el.clientWidth || FALLBACK_WIDTH));
+  chart = untrack(() => makeChart(el, el.clientWidth || FALLBACK_WIDTH, chartHeight));
   const resize = new ResizeObserver(() => {
     if (chart && el.clientWidth > 0) {
-      chart.setSize({ width: el.clientWidth, height: CHART_HEIGHT });
+      chart.setSize({ width: el.clientWidth, height: chartHeight });
     }
   });
   resize.observe(el);
@@ -105,16 +112,26 @@ $effect(() => {
 });
 </script>
 
-<div class="trend-chart" bind:this={host} style:min-block-size="{CHART_HEIGHT}px"></div>
+<div class="trend-chart" bind:this={host} bind:clientHeight={height}></div>
 
 <style>
 .trend-chart {
   min-inline-size: 0;
   inline-size: 100%;
+  font-size: var(--text-xs);
+  block-size: 10em;
   overflow: hidden;
 }
 .trend-chart :global(.u-wrap) {
   max-inline-size: 100%;
   color: var(--text-muted);
+}
+/* Override uPlot's blue-gray crosshairs on both axes, including night-red. */
+.trend-chart :global(.u-wrap .u-cursor-x),
+.trend-chart :global(.u-wrap .u-cursor-y) {
+  border-color: var(--text-muted);
+}
+.trend-chart :global(.u-select) {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 </style>

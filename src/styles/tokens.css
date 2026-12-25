@@ -263,7 +263,8 @@
   --edge-light: inset 0 1px 0 rgb(255 255 255 / 0.05);
   --accent-tint: color-mix(in srgb, var(--accent) 16%, var(--surface-raised));
   --accent-tint-strong: color-mix(in srgb, var(--accent) 26%, var(--surface-raised));
-  --alarm-tint: color-mix(in srgb, var(--alarm) 18%, var(--surface-raised));
+  /* Keep small alarm text legible on the wash as well as on solid surfaces. */
+  --alarm-tint: color-mix(in srgb, var(--alarm) 8%, var(--surface-raised));
   --alarm-tint-strong: color-mix(in srgb, var(--alarm) 28%, var(--surface-raised));
   --warning-tint: color-mix(in srgb, var(--warning) 18%, var(--surface-raised));
   --scrim: rgb(0 0 0 / 0.45);
@@ -335,10 +336,11 @@
   /* --text falls short of AA on --accent-tint here (3.5-4.0:1 depending on exact mix); --accent
      itself clears 4.5:1 on it, so tint-sitting content borrows --accent instead. */
   --accent-tint-text: var(--accent);
-  --alarm-tint: color-mix(in srgb, var(--alarm) 18%, var(--surface-raised));
+  /* Alarm and warning borders carry the severity. A red wash obscures unit labels. */
+  --alarm-tint: var(--surface-raised);
   /* Still a dim plane on near-black: the bold --alarm label stays the brightest pixel. */
   --alarm-tint-strong: color-mix(in srgb, var(--alarm) 28%, var(--surface-raised));
-  --warning-tint: color-mix(in srgb, var(--warning) 18%, var(--surface-raised));
+  --warning-tint: var(--surface-raised);
   /* At night the scrim only removes light from the chart behind the dialog. */
   --scrim: rgb(0 0 0 / 0.6);
 }

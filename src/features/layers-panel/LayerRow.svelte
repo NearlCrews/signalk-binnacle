@@ -20,7 +20,7 @@ export function restoreLayerOpacityFocus(
 <script lang="ts">
 import GripVertical from '@lucide/svelte/icons/grip-vertical';
 import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
-import Settings2 from '@lucide/svelte/icons/settings-2';
+import Settings from '@lucide/svelte/icons/settings';
 import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 import type { LayerListItem } from '$shared/map';
 import { AnchoredMenu, LayerToggle, ReorderActions, UnavailableHint } from '$shared/ui';
@@ -196,7 +196,7 @@ $effect(() => {
               aria-label="Reset opacity"
               onclick={() => view.setOpacity(item.id, 1)}
             >
-              <RotateCcw size={16} aria-hidden="true" />
+              <RotateCcw size={18} aria-hidden="true" />
             </button>
           </div>
         </AnchoredMenu>
@@ -213,7 +213,7 @@ $effect(() => {
         aria-label={manageLabel ?? `Manage ${item.title}`}
         onclick={onManage}
       >
-        <Settings2 size={18} aria-hidden="true" />
+        <Settings size={18} aria-hidden="true" />
       </button>
     {/if}
   </div>
@@ -221,7 +221,7 @@ $effect(() => {
 
 {#snippet regionTag()}
   {#if item.region}
-    <span class="badge region-tag">{item.region}</span>
+    <span class="badge">{item.region}</span>
   {/if}
 {/snippet}
 
@@ -239,92 +239,64 @@ $effect(() => {
     id={itemUnavailableId}
     hint={item.available ? undefined : item.unavailableHint}
   />
-  {#if isFacetGroup}
-    <!-- A facet group: one handle moves the whole group, the parent and child toggles share one
-         aligned column, and the tune control sits on the parent line. -->
-    <div class="facet-row reorder-line">
-      {#if draggable}
-        <span class="lead">{@render dragHandle()}</span>
-      {/if}
-      <div class="facet-stack">
-        <div class="facet-line reorder-line">
-          <LayerToggle
-            label={item.title}
-            description={item.description}
-            visible={item.visible}
-            disabled={!item.available}
-            describedBy={!item.available && item.unavailableHint ? itemUnavailableId : undefined}
-            onToggle={(visible) => view.toggle(item.id, visible)}
-          />
-          {@render regionTag()}
-          {@render trailing()}
-        </div>
-        {#each subLayers as sub (sub.id)}
-          {@const subUnavailableId = `layer-${sub.id}-unavailable`}
-          <div
-            class="facet-line reorder-line facet-child"
-            class:unavailable={!sub.available}
-            title={sub.available ? undefined : sub.unavailableHint}
-          >
-            <UnavailableHint
-              id={subUnavailableId}
-              hint={sub.available ? undefined : sub.unavailableHint}
-            />
-            <LayerToggle
-              label={sub.title}
-              description={sub.description}
-              visible={sub.visible}
-              disabled={!item.available || !item.visible || !sub.available}
-              describedBy={childDescribedBy(sub, subUnavailableId)}
-              onToggle={(visible) => view.toggle(sub.id, visible)}
-            />
-          </div>
-        {/each}
-      </div>
-    </div>
-  {:else}
-    <div class="row-main reorder-line">
-      {#if draggable}
-        <span class="lead">{@render dragHandle()}</span>
-      {/if}
-      <LayerToggle
-        label={item.title}
-        description={item.description}
-        visible={item.visible}
-        disabled={!item.available}
-        describedBy={!item.available && item.unavailableHint ? itemUnavailableId : undefined}
-        onToggle={(visible) => view.toggle(item.id, visible)}
-      />
+  <div class="row-main reorder-line">
+    <LayerToggle
+      label={item.title}
+      description={item.description}
+      visible={item.visible}
+      disabled={!item.available}
+      describedBy={!item.available && item.unavailableHint ? itemUnavailableId : undefined}
+      onToggle={(visible) => view.toggle(item.id, visible)}
+    />
+    <div class="tools">
       {@render regionTag()}
+      {#if draggable}
+        <span class="move-actions">{@render dragHandle()}</span>
+      {/if}
       {@render trailing()}
     </div>
-  {/if}
+  </div>
+  {#each subLayers as sub (sub.id)}
+    {@const subUnavailableId = `layer-${sub.id}-unavailable`}
+    <div
+      class="reorder-line facet-child"
+      class:unavailable={!sub.available}
+      title={sub.available ? undefined : sub.unavailableHint}
+    >
+      <UnavailableHint
+        id={subUnavailableId}
+        hint={sub.available ? undefined : sub.unavailableHint}
+      />
+      <LayerToggle
+        label={sub.title}
+        description={sub.description}
+        visible={sub.visible}
+        disabled={!item.available || !item.visible || !sub.available}
+        describedBy={childDescribedBy(sub, subUnavailableId)}
+        onToggle={(visible) => view.toggle(sub.id, visible)}
+      />
+    </div>
+  {/each}
 </li>
 
 <style>
-/* Flat list row: no card border or fill, a hairline divider draws between rows in the panel. The whole
-   row is one module, a lead rail (drag handle), the toggle and title in the flexible center, and a
-   trailing rail (tune, manage), so every row reads on the same two rails down the panel. */
-/* The flat-row skeleton (height, padding, divider) comes from the shared .list-row, and the drag
-   feedback (positioning context, the dragging lift, the drop indicators, the grip rest and lift)
-   from the shared .reorder-row. Only the layer-specific states stay here. */
-.row-main,
-.facet-line {
-  min-block-size: var(--control-size);
-}
-/* The lead rail reserves the handle's width so rows never reflow when the quiet handle lifts on hover.
-   The handle is muted at rest and lifts to full on row hover or keyboard focus, so 25 grips do not
-   shout, while staying faintly present (and tappable) for touch. */
-.lead {
-  display: inline-flex;
-  flex-shrink: 0;
-}
+/* The name comes first in both reading and tab order. Keep a useful measure for it and
+   move the tools together to the next line when a large switch would crowd it out. */
+.tools,
+.move-actions,
 .trail {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+}
+.tools {
+  flex-wrap: wrap;
   gap: var(--space-1);
   margin-inline-start: auto;
-  flex-shrink: 0;
+  max-inline-size: 100%;
+  justify-content: flex-end;
+}
+.trail {
+  gap: var(--space-1);
 }
 .tune-anchor {
   position: relative;
@@ -364,31 +336,7 @@ $effect(() => {
   text-align: end;
   color: var(--text-muted);
 }
-/* A facet group: the handle is a left gutter top-aligned with the first facet, the facets stack to its
-   right so every toggle's checkbox shares one left edge, and a child facet is inset under its parent. */
-.facet-row {
-  align-items: flex-start;
-  min-block-size: var(--control-size);
-}
-.facet-row .lead {
-  min-block-size: var(--control-size);
-  align-items: center;
-}
-.facet-stack {
-  flex: 1;
-  min-inline-size: 0;
-  display: flex;
-  flex-direction: column;
-}
 .facet-child {
-  /* A nested child toggle is secondary, so it runs at the denser row-size line rather than the full
-     control-size of a primary row, indented under the parent's title column. */
-  min-block-size: var(--row-size);
   padding-inline-start: var(--space-3);
-}
-/* The region tag (US, EU, Global), a muted .badge so a navigator sees at a glance which waters an
-   overlay covers; it is metadata, not a control, and sits before the action rail. */
-.region-tag {
-  align-self: center;
 }
 </style>

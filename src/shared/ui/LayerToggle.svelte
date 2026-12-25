@@ -67,9 +67,7 @@ const described = $derived(
 }
 .layer-toggle .title {
   min-inline-size: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .layer-toggle.disabled .title {
   opacity: var(--disabled-opacity);

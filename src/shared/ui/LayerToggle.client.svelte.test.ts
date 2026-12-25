@@ -48,13 +48,14 @@ function blueChannel(color: string): number {
 }
 
 describe('LayerToggle switch', () => {
-  it('keeps the switch full size beside a long name, which ellipsizes', () => {
+  it('wraps a long name without shrinking the switch', () => {
     const { input, label } = mountToggle({
       label: 'EMODnet bathymetry quality index and survey coverage contours for the North Atlantic',
     });
     expect(input.getBoundingClientRect().width).toBeGreaterThanOrEqual(40);
     const title = label.querySelector('.title') as HTMLElement;
-    expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
+    expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
+    expect(title.offsetHeight).toBeGreaterThan(input.offsetHeight);
   });
 
   it('toggles from the keyboard and shows the focus ring', () => {

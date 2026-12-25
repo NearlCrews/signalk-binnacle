@@ -5,6 +5,7 @@ import INSTRUMENTS_CSS from '../../styles/instruments.css?raw';
 import TOKENS_CSS from '../../styles/tokens.css?raw';
 import NumericTile from './NumericTile.svelte';
 import type { TileReading } from './tile-catalog';
+import WindTile from './WindTile.svelte';
 
 // Browser-only suite: the hero clamp resolves cqi against the tile's laid-out content-box inline
 // size, which only a real layout engine computes. The stylesheet text contract lives in
@@ -76,6 +77,38 @@ function valueReserve(target: HTMLElement): number {
 }
 
 describe('tile hero container scaling', () => {
+  it('balances wide wind readouts and wraps the angle at enlarged text sizes', () => {
+    const target = document.createElement('div');
+    target.style.cssText = 'display:grid; width:390px; grid-template-columns:1fr';
+    document.body.append(target);
+    const previous = document.documentElement.style.fontSize;
+    const component = mount(WindTile, {
+      target,
+      props: {
+        label: 'Wind',
+        reading: { ...LIVE, value: '112.3', angleRad: -Math.PI },
+        kind: 'wind',
+        zone: 'normal',
+        sensorGloss: 'No wind sensor',
+      },
+    });
+    mounted.push(() => {
+      document.documentElement.style.fontSize = previous;
+      void unmount(component);
+      target.remove();
+    });
+    flushSync();
+    const angle = target.querySelector('.angle');
+    const tile = target.querySelector('.tile');
+    if (!angle || !tile) throw new Error('missing wind tile');
+    expect(heroFontSize(target)).toBeLessThanOrEqual(2.5 * REM);
+    expect(Number.parseFloat(getComputedStyle(angle).fontSize)).toBeGreaterThanOrEqual(REM);
+    document.documentElement.style.fontSize = '200%';
+    target.style.width = '288px';
+    expect(angle.textContent).toBe('P 180°');
+    expect(tile.scrollWidth).toBeLessThanOrEqual(tile.clientWidth);
+  });
+
   it('holds the floor on a narrow dock tile', () => {
     const target = mountTileAt(150);
     expect(tileContentInlineSize(target) * HERO_SCALE).toBeLessThan(HERO_FLOOR);

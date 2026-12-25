@@ -40,7 +40,7 @@ test('tracks loads saved resources without a live stream and fits a narrow scree
   await expect(panel.getByText('Morning passage')).toBeVisible();
   await expect(panel.getByText('1.00')).toBeVisible();
   await expect(panel.getByText('1h 00m')).toBeVisible();
-  await panel.getByRole('button', { name: 'Delete track' }).click();
+  await panel.getByRole('button', { name: 'Delete track Morning passage', exact: true }).click();
   await expect(panel.getByText('Delete this track?')).toBeVisible();
   await expectNoHorizontalOverflow(panel);
 });

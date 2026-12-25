@@ -284,7 +284,7 @@ function measure(item: NormalizedItem): string {
           aria-label="Dismiss error"
           onclick={onDismissMutationError}
         >
-          <X size={16} aria-hidden="true" />
+          <X size={18} aria-hidden="true" />
         </button>
       {/if}
     </p>
@@ -364,8 +364,10 @@ function measure(item: NormalizedItem): string {
                       {flagText(item.value)}
                     </span>
                   {:else if linkUrl}
-                    <a href={linkUrl} target="_blank" rel="noopener noreferrer"
-                      >Open link<span class="visually-hidden"> (opens in a new tab)</span></a
+                    <a class="source-link" href={linkUrl} target="_blank" rel="noopener noreferrer"
+                      >Open link<span class="visually-hidden">
+                        for {item.label} (opens in a new tab)</span
+                      ></a
                     >
                   {:else if item.kind === 'rating' && Number.isFinite(Number(item.value))}
                     {@const ratingValue = Number(item.value)}

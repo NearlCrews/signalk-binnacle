@@ -156,7 +156,7 @@ function chartList(region: SavedRegionDto): string {
               class="btn btn-ghost"
               disabled={!adminAccess || submitting || pendingRegion[region.id]}
               onclick={() => onRetryStatus(region.id)}
-              aria-label="Retry area status"
+              aria-label={`Retry area status for ${region.name}`}
             >
               <RefreshCw size={16} aria-hidden="true" />
               Retry
@@ -168,7 +168,7 @@ function chartList(region: SavedRegionDto): string {
           <div
             class="progress-track"
             role="progressbar"
-            aria-label="Download progress"
+            aria-label={`Download progress for ${region.name}`}
             aria-valuemin="0"
             aria-valuemax={live.total}
             aria-valuenow={completed}
@@ -235,7 +235,7 @@ function chartList(region: SavedRegionDto): string {
             <button
               type="button"
               class="icon-btn"
-              aria-label="Download this area again"
+              aria-label={`Download area ${region.name} again`}
               title="Download again"
               disabled={!adminAccess ||
                 submitting ||
@@ -249,7 +249,7 @@ function chartList(region: SavedRegionDto): string {
             <button
               type="button"
               class="icon-btn icon-btn--danger"
-              aria-label="Delete this area"
+              aria-label={`Delete area ${region.name}`}
               title="Delete"
               disabled={!adminAccess || submitting || pendingRegion[region.id]}
               bind:this={deleteTriggers[region.id]}

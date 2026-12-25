@@ -286,7 +286,7 @@ describe('depth tile', () => {
 });
 
 describe('heading tile fallback chain', () => {
-  it('headingTrue present → no referenceLabel, bearing in degrees', () => {
+  it('marks true headings on the value', () => {
     const clock = { now: 1000 };
     const deps = makeDeps(clock);
     // π/2 rad = 90°, zero-padded to three digits with embedded degree sign
@@ -294,19 +294,17 @@ describe('heading tile fallback chain', () => {
     const reading = readTile('heading', deps);
     expect(reading.state).toBe('live');
     expect(reading.referenceLabel).toBeUndefined();
-    expect(reading.value).toMatch(/^\d{3}°$/);
-    expect(Number(reading.value.replace('°', ''))).toBeCloseTo(90, 0);
+    expect(reading.value).toBe('090°T');
   });
 
-  it('only headingMagnetic reported → state live, referenceLabel M', () => {
+  it('marks magnetic headings on the value without repeating the reference in the label', () => {
     const clock = { now: 1000 };
     const deps = makeDeps(clock);
     deps.store.applyFrame(skFrame({ [SK_PATHS.headingMagnetic]: Math.PI }, 1000));
     const reading = readTile('heading', deps);
     expect(reading.state).toBe('live');
-    expect(reading.referenceLabel).toBe('M');
-    expect(reading.value).toMatch(/^\d{3}°$/);
-    expect(Number(reading.value.replace('°', ''))).toBeCloseTo(180, 0);
+    expect(reading.referenceLabel).toBeUndefined();
+    expect(reading.value).toBe('180°M');
   });
 
   it('only COG reported → state live, referenceLabel COG', () => {
@@ -316,6 +314,7 @@ describe('heading tile fallback chain', () => {
     const reading = readTile('heading', deps);
     expect(reading.state).toBe('live');
     expect(reading.referenceLabel).toBe('COG');
+    expect(reading.value).toBe('045°T');
   });
 
   it("none reported → state 'never', value PLACEHOLDER", () => {

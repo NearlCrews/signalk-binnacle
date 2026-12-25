@@ -1,5 +1,5 @@
 <script lang="ts">
-import { formatSignedAngleOr, RAD_TO_DEG } from '$shared/lib';
+import { formatSignedAngleOr, PLACEHOLDER, RAD_TO_DEG } from '$shared/lib';
 import type { ZoneState } from '$shared/signalk';
 import TileStateBadge from './TileStateBadge.svelte';
 import type { TileReading } from './tile-catalog';
@@ -24,6 +24,7 @@ const labelText = $derived(
 );
 
 // BOW-UP: 0 rad points up. SVG rotate() uses degrees, positive = clockwise.
+const angle = $derived(formatSignedAngleOr(reading.angleRad));
 const deg = $derived((reading.angleRad ?? 0) * RAD_TO_DEG);
 </script>
 
@@ -127,9 +128,9 @@ const deg = $derived((reading.angleRad ?? 0) * RAD_TO_DEG);
         {/if}
       </svg>
       <span class="speed">
-        <span class="num">{reading.value}</span><span class="unit">{reading.unit}</span
-        ><span class="angle">{formatSignedAngleOr(reading.angleRad)}</span>
+        <span class="num">{reading.value}</span> <span class="unit">{reading.unit}</span>
       </span>
+      <span class="angle">{angle === PLACEHOLDER ? angle : `${angle}°`}</span>
     </div>
   {/if}
   <span class="tile-aux">
@@ -164,22 +165,24 @@ const deg = $derived((reading.angleRad ?? 0) * RAD_TO_DEG);
 
 .wind-body {
   display: flex;
+  max-inline-size: 100%;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: var(--space-2);
 }
 
-/* The speed, its unit, and the angle as one baseline row of separate items, so the tile's name reads
-   them as separate words. */
+/* Keep value and unit together when the angle needs its own line at large text sizes. */
 .speed {
   display: inline-flex;
   align-items: baseline;
 }
 
-/* One step above the unit size: the wind angle is operational helm data, not a suffix. */
+/* The relative angle is a second reading. Keep the side and degrees together. */
 .angle {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  margin-inline-start: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-data);
+  white-space: nowrap;
 }
 
 .tile--stale .needle {

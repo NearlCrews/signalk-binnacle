@@ -243,7 +243,7 @@ describe('TracksPanel cancellation focus', () => {
       },
     );
     const original = panel.target.querySelector<HTMLButtonElement>(
-      'button[aria-label="Delete track"]',
+      'button[aria-label="Delete track Morning passage"]',
     );
     if (!original) throw new Error('no saved-track delete control');
     original.click();
@@ -251,7 +251,9 @@ describe('TracksPanel cancellation focus', () => {
     panel.click('Cancel');
     await tick();
 
-    const restored = panel.target.querySelector('button[aria-label="Delete track"]');
+    const restored = panel.target.querySelector(
+      'button[aria-label="Delete track Morning passage"]',
+    );
     expect(restored).not.toBe(original);
     expect(document.activeElement).toBe(restored);
     expect(panel.props.onDelete).not.toHaveBeenCalled();

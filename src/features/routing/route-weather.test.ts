@@ -6,7 +6,7 @@ import {
   routeForecastContext,
   routeWindAt,
   routeWindUnavailableReason,
-  windLineText,
+  windLineParts,
 } from './route-weather';
 
 const T0 = Date.parse('2026-08-11T00:00:00Z');
@@ -129,15 +129,25 @@ describe('routeWindAt', () => {
   });
 });
 
-describe('windLineText', () => {
+describe('windLineParts', () => {
   const sample: RouteWindSample = { speedMps: 5, directionFromRad: 0, gustMps: 10 };
 
   it('formats speed, gust, and from-direction in the metric profile (knots)', () => {
-    expect(windLineText(sample, 'metric')).toBe('Wind 9.7 kn gust 19.4 from 000');
+    expect(windLineParts(sample, 'metric')).toEqual({
+      speed: '9.7',
+      unit: 'kn',
+      gust: '19.4',
+      from: '000',
+    });
   });
 
   it('omits the gust segment when the grid carried none', () => {
-    expect(windLineText({ ...sample, gustMps: undefined }, 'metric')).toBe('Wind 9.7 kn from 000');
+    expect(windLineParts({ ...sample, gustMps: undefined }, 'metric')).toEqual({
+      speed: '9.7',
+      unit: 'kn',
+      gust: undefined,
+      from: '000',
+    });
   });
 
   it('honors the preference profile speed category', () => {
@@ -150,6 +160,11 @@ describe('windLineText', () => {
       precip: 'mm/h',
       landDistance: 'km',
     };
-    expect(windLineText(sample, profile)).toBe('Wind 5.0 m/s gust 10.0 from 000');
+    expect(windLineParts(sample, profile)).toEqual({
+      speed: '5.0',
+      unit: 'm/s',
+      gust: '10.0',
+      from: '000',
+    });
   });
 });

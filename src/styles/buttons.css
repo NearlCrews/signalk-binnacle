@@ -88,7 +88,10 @@
 }
 .segmented .btn {
   flex: 1 1 0;
-  min-inline-size: var(--control-size);
+  /* Four settings must fit side by side even when a larger root font lifts the
+     preferred size above one quarter of the panel. Keep the physical floor. */
+  min-inline-size: clamp(44px, 25%, var(--control-size));
+  overflow-wrap: anywhere;
   border-radius: 0;
 }
 .segmented .btn:first-child {
@@ -112,6 +115,7 @@
   .btn:hover:not(:disabled) {
     border-color: var(--accent);
     background: var(--accent-tint);
+    color: var(--accent-tint-text);
   }
 }
 .btn:active:not(:disabled) {
@@ -160,6 +164,7 @@
   .btn-danger:hover:not(:disabled) {
     border-color: var(--alarm);
     background: var(--alarm-tint);
+    color: var(--alarm);
   }
 }
 /* A ghost variant of .btn: transparent over the surface with accent text, for secondary actions
@@ -179,6 +184,7 @@
   .btn-warning:hover:not(:disabled) {
     border-color: var(--warning);
     background: var(--warning-tint);
+    color: var(--warning);
   }
 }
 /* A pressed caution toggle (a strip's mute) fills with the warning tint to match its border. */
@@ -196,6 +202,7 @@
   .btn-alarm:hover:not(:disabled) {
     border-color: var(--alarm);
     background: var(--alarm-tint);
+    color: var(--alarm);
   }
 }
 /* A fully rounded variant for the chrome toggles (Update, Forecast) that read as pills. */
@@ -213,7 +220,7 @@
   background: var(--accent-tint);
   border-radius: var(--radius-pill);
   padding: 0 0.3rem;
-  color: var(--accent);
+  color: var(--accent-tint-text);
 }
 
 /* A compact pill toggle (the weather layer bar): control-height for touch but a tighter inline

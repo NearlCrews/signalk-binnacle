@@ -5,13 +5,25 @@
    screen and broke the no-non-red contract. Tokens keep it correct in all three themes.
    COUPLED to MapLibre's own class names: if an upgrade renames them this whole block silently
    stops applying and the white bar returns, so re-verify at night-red on any MapLibre upgrade. */
-.maplibregl-ctrl-attrib {
+.maplibregl-ctrl-attrib,
+.maplibregl-ctrl-attrib.maplibregl-compact {
   background: var(--surface-overlay);
   color: var(--text-muted);
   font-size: var(--text-xs);
 }
 .maplibregl-ctrl-attrib a {
   color: var(--text-muted);
+}
+/* The compact control is absolutely positioned. Reserve the entire target in its
+   parent so neither the chart edge nor expanded credits can clip the button. */
+.maplibregl-ctrl-attrib.maplibregl-compact {
+  box-sizing: border-box;
+  min-block-size: var(--control-size);
+  padding-inline-end: var(--control-size);
+  border-radius: var(--radius-pill);
+}
+.maplibregl-ctrl-attrib.maplibregl-compact-show {
+  border-radius: var(--radius-md);
 }
 .maplibregl-ctrl-attrib-button {
   background-color: var(--surface-overlay);

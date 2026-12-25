@@ -9,7 +9,7 @@ interface Props {
 
 const { item, size }: Props = $props();
 
-// A quarter of the host icon, floored so it stays legible at the smallest (16px bar-pill) size.
+// Keep the add-on badge legible on small toolbar icons, with the same stroke in every menu.
 const badgeSize = $derived(Math.max(9, Math.round(size * 0.45)));
 </script>
 
@@ -23,7 +23,13 @@ const badgeSize = $derived(Math.max(9, Math.round(size * 0.45)));
     <Icon {size} aria-hidden="true" />
   {/if}
   {#if item.available === false}
-    <Puzzle size={badgeSize} aria-hidden="true" class="menu-item-icon__badge" />
+    <Puzzle
+      size={badgeSize}
+      absoluteStrokeWidth
+      strokeWidth={1.25}
+      aria-hidden="true"
+      class="menu-item-icon__badge"
+    />
   {/if}
 </span>
 

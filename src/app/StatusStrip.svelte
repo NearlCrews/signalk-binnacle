@@ -3,12 +3,7 @@ import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 import { onDestroy, onMount, type Snippet } from 'svelte';
 import type { AnchorWatch } from '$entities/anchor';
 import type { UnitsStore } from '$entities/units';
-import {
-  DEPTH_SOURCE_LABELS,
-  DEPTH_SOURCE_TITLES,
-  type DepthReading,
-  type OwnVessel,
-} from '$entities/vessel';
+import { DEPTH_SOURCE_TITLES, type DepthReading, type OwnVessel } from '$entities/vessel';
 import { AutopilotChip } from '$features/autopilot';
 import { MAX_BAR_PILLS, MAX_COMPACT_BAR_PILLS, type MenuItem, PinnedActions } from '$features/menu';
 import type { CompanionState } from '$features/prewarm';
@@ -288,8 +283,11 @@ onMount(() => {
   const observer = new ResizeObserver(scheduleMeasure);
   if (footer) observer.observe(footer);
   observer.observe(document.documentElement);
+  // A font swap can change the measured cells without resizing the bar itself.
+  document.fonts?.addEventListener('loadingdone', scheduleMeasure);
   measure();
   return () => {
+    document.fonts?.removeEventListener('loadingdone', scheduleMeasure);
     observer.disconnect();
     if (measureFrame !== undefined) cancelAnimationFrame(measureFrame);
     measureFrame = undefined;
@@ -374,6 +372,9 @@ function coordinateParts(text: string): [string, string] {
 const latitude = $derived(coordinateParts(formatLatitude(vessel.position?.latitude)));
 const longitude = $derived(coordinateParts(formatLongitude(vessel.position?.longitude)));
 
+// Keep the datum on the label line so a longer reading cannot push it out of the cell.
+const depthTags = { keel: 'Keel', surface: 'Surf', transducer: 'Xdr' };
+
 // The depth cell's hover and accessible title, one branch per state, so the template stays flat.
 function depthTitle(reading: DepthReading, shallow: boolean): string {
   if (shallowState === 'stale' || reading.stale)
@@ -384,7 +385,10 @@ function depthTitle(reading: DepthReading, shallow: boolean): string {
     return 'The depth source is streaming unusable readings; the shallow watch is paused';
   if (shallowState === 'no-source')
     return 'No depth source is publishing; the shallow watch cannot monitor';
-  if (shallow) return 'Shallow water: depth below the alarm threshold';
+  if (shallow) {
+    const warning = 'Shallow water: depth below the alarm threshold';
+    return reading.source ? `${warning}. ${DEPTH_SOURCE_TITLES[reading.source]}` : warning;
+  }
   if (reading.source) return DEPTH_SOURCE_TITLES[reading.source];
   return 'No depth source is publishing';
 }
@@ -560,6 +564,9 @@ const notices = $derived(
             <TriangleAlert size={12} aria-hidden="true" />
           {/if}
           {shallowWater ? 'Shallow' : 'Depth'}
+          {#if depth.source && !shallowWater && !depthWatchPaused}
+            <span class="datum">{depthTags[depth.source]}</span>
+          {/if}
         </span>
         <span class="data-cell-value">
           {#if depthWatchPaused}
@@ -569,9 +576,6 @@ const notices = $derived(
               >{formatLengthOr(depth.stale ? undefined : depth.meters, depthMode(units.profile))}</b
             >
             <span>{lengthUnit(depthMode(units.profile))}</span>
-            {#if depth.source}
-              <span class="data-cell-qualifier datum">{DEPTH_SOURCE_LABELS[depth.source]}</span>
-            {/if}
           {/if}
         </span>
       </button>
@@ -793,7 +797,9 @@ const notices = $derived(
 /* The datum tag names which depth reference the number is (keel, surface, or transducer), so the
    strip and an instruments tile showing different depths on one screen explain themselves. */
 .datum {
-  margin-inline-start: 0.2rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
 }
 .coordinate {
   display: inline-flex;

@@ -105,7 +105,17 @@ describe('WaypointsPanel', () => {
 
   it('disables navigation while route work is busy', () => {
     const body = renderPanel({ waypoints: [waypoint], routeBusy: true });
-    expect(body).toMatch(/aria-label="Navigate to waypoint"[^>]*disabled/);
+    expect(body).toMatch(/aria-label="Navigate to waypoint Harbor"[^>]*disabled/);
+  });
+
+  it('names each saved action for its own waypoint', () => {
+    const points = marks(2);
+    const body = renderPanel({ waypoints: points });
+    for (const point of points) {
+      for (const action of ['Navigate to', 'Edit', 'Delete']) {
+        expect(body).toContain(`aria-label="${action} waypoint ${point.name}"`);
+      }
+    }
   });
 
   it('offers search and the three sort keys', () => {

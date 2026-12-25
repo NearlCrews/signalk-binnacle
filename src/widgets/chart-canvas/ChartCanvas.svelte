@@ -995,7 +995,11 @@ onDestroy(() => {
   font-size: var(--text-md);
 }
 
+.context-hint .btn {
+  min-inline-size: var(--control-size);
+}
 .context-hint {
+  font-family: var(--font-ui);
   position: absolute;
   inset-block-start: calc(
     var(--chrome-inset-top) +

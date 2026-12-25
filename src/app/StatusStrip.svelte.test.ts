@@ -62,7 +62,7 @@ function openingTag(html: string, className: string): string {
 
 describe('StatusStrip depth alarm', () => {
   it('reports alarm sound in the Status cell only when App reports a watch that cannot sound', () => {
-    expect(statusCell(body(baseProps())).text).toBe('Status All clear');
+    expect(statusCell(body(baseProps())).text).toBe('Status Link up');
     const blocked = statusCell(body({ ...baseProps(), soundOff: 'blocked' }));
     expect(blocked.text).toBe('Status Sound off');
     expect(blocked.tag).toContain('title="Alarm sound off"');
@@ -101,7 +101,7 @@ describe('StatusStrip depth alarm', () => {
     });
     const html = body({ ...props, vessel });
     expect(html).toContain('Depth below the transducer');
-    expect(html).toContain('Xducer');
+    expect(html).toContain('Xdr');
     expect(html).not.toContain('No depth source is publishing');
   });
 
@@ -180,7 +180,7 @@ describe('StatusStrip depth alarm', () => {
 
   it('keeps a healthy connected strip calm', () => {
     const cell = statusCell(body(baseProps()));
-    expect(cell.text).toBe('Status All clear');
+    expect(cell.text).toBe('Status Link up');
     expect(cell.tag).not.toMatch(/status-cell--/);
   });
 
@@ -213,7 +213,7 @@ describe('StatusStrip depth alarm', () => {
     expect(stale).toContain('>Paused<');
     expect(stale).toContain('the shallow watch is paused');
     expect(openingTag(stale, 'depth-readout')).toContain('data-cell--warning');
-    expect(stale).not.toContain('Xducer');
+    expect(stale).not.toContain('Xdr');
     const noReading = body({ ...baseProps(), shallowState: 'no-reading' as const });
     expect(noReading).toContain('>Paused<');
     expect(noReading).toContain('streaming unusable readings');

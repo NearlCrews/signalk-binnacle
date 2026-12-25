@@ -182,6 +182,15 @@ const acknowledged = $derived(collision.suppressed && !collision.escalating);
   grid-template-columns: minmax(0, 1fr) repeat(2, 6.5rem);
   align-items: center;
 }
+/* Long user-configured ranges can need an extra line for the unit. Keep the
+   numeral and unit intact and let the contact row grow with them. */
+.list .data-cell {
+  grid-template-rows: var(--data-label-line) auto;
+}
+.list .data-cell-value {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
 @media (max-width: 600px) {
   /* The contact name owns its own line at phone width instead of truncating beside two metrics,
      and the provenance note yields its space: which device computed CPA is the least
@@ -190,11 +199,26 @@ const acknowledged = $derived(collision.suppressed && !collision.escalating);
     display: none;
   }
   .list .row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(clamp(45%, 6.5rem, 100%), 1fr));
   }
   .list .row .name {
     grid-column: 1 / -1;
     white-space: normal;
+  }
+}
+/* Enlarged text can leave two incomplete numbers even on a wide viewport.
+   Use the rail's actual width and give each reading a line of its own. */
+@container safety-rail (max-width: 18rem) {
+  .list .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .list .row .name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .list .data-cell {
+    padding-inline: 0;
+    border-inline-start: 0;
   }
 }
 </style>

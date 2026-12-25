@@ -6,6 +6,33 @@ All notable changes to Binnacle are documented here. The format follows
 
 ## [Unreleased]
 
+<a id="v0243"></a>
+
+## [0.24.3] - 2026-12-25
+
+### Fixed
+
+- Keep the NOAA chart offer out of the way of the man overboard (MOB), Customize, and Close
+  buttons in full-screen Instruments. The offer waits until you return to the chart.
+- Stack collision readings when space is tight so the closest point of approach and time
+  to that point retain their digits and units. The status bar now says **Link up** for a
+  healthy Signal K connection and **Alarm** during an emergency when no device notice is active.
+- Keep chart names beside their switches at large text sizes. Reorder, opacity, and settings
+  controls can move below the name. The gear opens settings and the sliders adjust opacity.
+- Improve alarm, warning, and count contrast in dusk and night mode. Trend axes follow text
+  size, and the crosshair follows the selected theme.
+- Label true and magnetic headings with °T and °M. Identify course over ground when it
+  supplies the reading. Show wind angles in degrees with the side of the boat and keep
+  the depth reference separate from the number.
+- Balance wind speed and angle sizes, use the numeric font for route values, and keep
+  explanatory text in the same typeface as other instructions.
+- Name the affected item in screen reader actions for saved routes, tracks, waypoints,
+  and offline areas. Restore focus after cancellation.
+- Standardize standalone icons and give chart hints, map credits, and weather controls
+  room for their full touch targets.
+- Give alarm messages and radar controls more room at large text sizes. Load the main
+  fonts earlier and check the toolbar layout again when they finish loading.
+
 <a id="v0242"></a>
 
 ## [0.24.2] - 2026-12-25

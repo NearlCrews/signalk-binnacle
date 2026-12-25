@@ -35,23 +35,28 @@ const {
 </script>
 
 <div class="scrubber" role="group" aria-label="Forecast playback">
-  <button type="button" class="icon-btn step" aria-label="Earlier" onclick={() => onStep(-1)}>
-    <ChevronLeft size={16} aria-hidden="true" />
+  <button
+    type="button"
+    class="icon-btn step"
+    aria-label="Earlier forecast"
+    onclick={() => onStep(-1)}
+  >
+    <ChevronLeft size={18} aria-hidden="true" />
   </button>
   <button
     type="button"
     class="icon-btn step"
-    aria-label={playing ? 'Pause' : 'Play'}
+    aria-label={playing ? 'Pause forecast playback' : 'Play forecast'}
     onclick={onTogglePlay}
   >
     {#if playing}
-      <Pause size={16} aria-hidden="true" />
+      <Pause size={18} aria-hidden="true" />
     {:else}
-      <Play size={16} aria-hidden="true" />
+      <Play size={18} aria-hidden="true" />
     {/if}
   </button>
-  <button type="button" class="icon-btn step" aria-label="Later" onclick={() => onStep(1)}>
-    <ChevronRight size={16} aria-hidden="true" />
+  <button type="button" class="icon-btn step" aria-label="Later forecast" onclick={() => onStep(1)}>
+    <ChevronRight size={18} aria-hidden="true" />
   </button>
   <span class="track-wrap">
     <input

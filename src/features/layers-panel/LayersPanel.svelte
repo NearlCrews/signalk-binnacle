@@ -375,11 +375,7 @@ const reorder = createLayerReorder(
 .layer-tabs {
   margin-block: var(--space-1) var(--space-2);
 }
-/* A pinned, always-on layer (own vessel, MOB, active collision): the same flat row module as a normal
-   layer, with a lock glyph in the lead rail instead of a drag handle (it cannot move or be hidden) and
-   no toggle or opacity control. The lead reserves a layer row's whole lead (the grip and its reorder
-   menu) plus its switch and the gap between them, so the pinned titles start on the layer titles'
-   column, at the layer titles' weight. */
+/* A locked layer reserves the same leading column as a switch. */
 .pinned-row {
   display: flex;
   align-items: center;
@@ -387,10 +383,8 @@ const reorder = createLayerReorder(
 }
 .pinned-row .lead {
   display: inline-flex;
-  align-items: center;
-  /* The lock sits where a layer row's grip does: centered in the first control-size slot. */
-  padding-inline-start: calc((var(--control-size) - 1.125rem) / 2);
-  inline-size: calc(2 * var(--control-size) + var(--space-1) + var(--switch-width));
+  justify-content: center;
+  inline-size: var(--switch-width);
   flex-shrink: 0;
 }
 .pinned-row :global(.pin-glyph) {
@@ -399,9 +393,7 @@ const reorder = createLayerReorder(
 .pinned-row .title {
   flex: 1;
   min-inline-size: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   font-size: var(--text-md);
 }
 .category {
@@ -432,9 +424,7 @@ const reorder = createLayerReorder(
   flex: 1;
   min-inline-size: 0;
   text-align: start;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 /* The shared .pill-count chip carries the look; only the flex behavior is local. */
 .category-count {

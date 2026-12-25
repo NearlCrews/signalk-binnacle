@@ -54,7 +54,9 @@ function mountAreas() {
   const row = target.querySelectorAll('li')[1];
   if (!row) throw new Error('Missing second saved area');
   const deleteButton = () => {
-    const control = row.querySelector<HTMLButtonElement>('button[aria-label="Delete this area"]');
+    const control = row.querySelector<HTMLButtonElement>(
+      'button[aria-label="Delete area Approach"]',
+    );
     if (!control) throw new Error('Missing area delete action');
     return control;
   };

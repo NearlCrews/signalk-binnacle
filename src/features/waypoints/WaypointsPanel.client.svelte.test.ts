@@ -102,7 +102,7 @@ afterEach(() => {
 });
 
 describe('WaypointsPanel search', () => {
-  it.each(['Navigate to waypoint', 'Delete waypoint'])(
+  it.each(['Navigate to waypoint Quiet Cove', 'Delete waypoint Quiet Cove'])(
     'returns focus to the same waypoint action after canceling %s',
     async (label) => {
       const panel = mountPanel();
@@ -121,7 +121,7 @@ describe('WaypointsPanel search', () => {
   it('does not take focus back when another control receives it during cancellation', async () => {
     const panel = mountPanel();
     panel.type('cove');
-    panel.click('Delete waypoint');
+    panel.click('Delete waypoint Quiet Cove');
     panel.click('Cancel');
     const search = panel.target.querySelector<HTMLInputElement>('input[type="search"]');
     if (!search) throw new Error('Missing waypoint search');
@@ -141,13 +141,13 @@ describe('WaypointsPanel search', () => {
   it('rechecks the destination after a same-id replacement', () => {
     const panel = mountPanel();
     panel.type('harbor');
-    panel.click('Navigate to waypoint');
+    panel.click('Navigate to waypoint Harbor Marina');
     expect(panel.target.textContent).toContain('Start navigation to Harbor Marina?');
     const moved = { ...waypoints[0], position: { latitude: 41, longitude: -87 } };
     panel.update([moved]);
     expect(panel.target.textContent).not.toContain('Start navigation to Harbor Marina?');
     expect(panel.onGoTo).not.toHaveBeenCalled();
-    panel.click('Navigate to waypoint');
+    panel.click('Navigate to waypoint Harbor Marina');
     panel.click('Start navigation');
     expect(panel.onGoTo).toHaveBeenCalledWith(moved);
   });
@@ -155,12 +155,12 @@ describe('WaypointsPanel search', () => {
   it('keeps one confirmation at a time, including pinned search results', () => {
     const panel = mountPanel({ writeBlocked: false }, 'a');
     panel.type('cove');
-    panel.click('Delete waypoint');
+    panel.click('Delete waypoint Harbor Marina');
     expect(panel.target.textContent).toContain('Delete this waypoint?');
-    panel.click('Navigate to waypoint');
+    panel.click('Navigate to waypoint Quiet Cove');
     expect(panel.target.textContent).not.toContain('Delete this waypoint?');
     expect(panel.target.textContent).toContain('Start navigation to Quiet Cove?');
-    panel.click('Delete waypoint');
+    panel.click('Delete waypoint Harbor Marina');
     expect(panel.target.textContent).not.toContain('Start navigation to Quiet Cove?');
   });
 
@@ -211,7 +211,7 @@ describe('WaypointsPanel search', () => {
   it('closes an armed delete when the search hides its card', () => {
     const panel = mountPanel();
     panel.type('cove');
-    panel.click('Delete waypoint');
+    panel.click('Delete waypoint Quiet Cove');
     expect(panel.target.textContent).toContain('Delete this waypoint?');
     panel.type('harbor');
     panel.type('');

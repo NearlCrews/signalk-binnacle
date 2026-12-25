@@ -366,22 +366,24 @@ for (const width of [320, 360]) {
   });
 }
 
-test('full-screen Instruments keeps MOB initiation and response reachable', async ({ page }) => {
+test('the NOAA offer yields to the emergency action inside phone Instruments', async ({ page }) => {
   // SAF-02: the full-screen dock carries an in-dialog MOB trigger, and an alarm-grade safety
   // event closes the modal outright so the emergency rail returns to the focus and reader path.
   await page.setViewportSize({ width: 320, height: 568 });
   await openApp(page);
   await sendDelta(page, OWN_FIX);
+  const offer = page.getByRole('button', { name: 'Turn on NOAA ENC' });
+  await expect(offer).toBeVisible({ timeout: 15_000 });
   await openMenuItem(page, 'Instrument dock');
   const dialog = page.getByRole('dialog', { name: 'Instruments' });
   await expect(dialog).toBeVisible();
 
   // The MOB trigger lives inside the modal focus scope, at full touch size.
   const trigger = dialog.getByRole('button', { name: 'MOB: mark man overboard here' });
-  await expect(trigger).toBeVisible();
-  const triggerBox = await trigger.boundingBox();
-  if (!triggerBox) throw new Error('MOB trigger did not lay out');
-  expect(triggerBox.height).toBeGreaterThanOrEqual(44);
+  await expect(offer).toBeHidden();
+  await expectHelmHitTarget(trigger);
+  await expectHelmHitTarget(dialog.getByRole('button', { name: 'Customize instruments' }));
+  await expectHelmHitTarget(dialog.getByRole('button', { name: /^Close instruments/ }));
 
   // A raised MOB closes the modal, and the rail's response actions become reachable.
   await sendDelta(page, [MOB_ALARM]);
@@ -702,6 +704,30 @@ test('a shoaling depth raises a strip that acknowledges and re-arms on further s
   await expect(strip.getByRole('button', { name: 'Acknowledge' })).toBeVisible();
 });
 
+test('collision metrics stay complete at 200-percent text on a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await setRootFontSize(page, 200);
+  await openApp(page);
+  await sendDelta(page, OWN_FIX);
+  await sendDelta(page, CLOSING_TARGET, TARGET_CONTEXT);
+
+  const strip = page.getByRole('complementary', { name: 'Collision danger' });
+  const readings = strip.locator('.data-cell-value');
+  await expect(readings).toHaveText([/0\.00\s*nm/, /\d+\.\d\s*min/]);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  await expectNoHorizontalOverflow(strip);
+  for (const reading of await readings.all()) {
+    await expectNoHorizontalOverflow(reading);
+    await expect
+      .poll(() => reading.evaluate((el) => el.scrollHeight <= el.clientHeight + 1))
+      .toBe(true);
+  }
+  await expect(page.locator('.status-cell .status-dot')).toHaveCount(0);
+  await expect(page.locator('.status-cell')).not.toContainText('All clear');
+});
+
 test('collision danger outranks shallow water, which waits as a chip', async ({ page }) => {
   await openApp(page);
   await sendDelta(page, [...OWN_FIX, { path: DEPTH, value: 2.5 }]);
@@ -814,6 +840,19 @@ test('a caution-grade alert shows on the strip and opens Alarms', async ({ page 
     .filter({ hasText: '1 alert' });
   await row.getByRole('button', { name: 'Open Alarms' }).click();
   await expect(page.getByRole('heading', { name: 'Alarms', exact: true })).toBeVisible();
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  const alert = page.locator('.alert-row').filter({ hasText: 'House battery low' });
+  await expect(alert).toBeVisible();
+  await expectNoHorizontalOverflow(alert);
+  await expect
+    .poll(() =>
+      alert.evaluate((el) => (el.querySelector('.alert-main')?.clientWidth ?? 0) / el.clientWidth),
+    )
+    .toBeGreaterThan(0.75);
 });
 
 test('acknowledging shallow water keeps keyboard focus in the safety rail when another alarm takes its place', async ({

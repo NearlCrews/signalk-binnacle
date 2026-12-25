@@ -4,6 +4,7 @@ import { routeLegs } from '$entities/route';
 import { formatClockTime, PLACEHOLDER } from '$shared/lib';
 import { etaSeconds } from '$shared/nav';
 import { PersistedValue } from '$shared/settings';
+import { visibleText } from '$shared/testing';
 import RouteEditPlan from './RouteEditPlan.svelte';
 
 // Roughly 60 nm of southing, so the plan has one long leg and one short one.
@@ -154,7 +155,7 @@ describe('RouteEditPlan planning cues', () => {
   it('shows the forecast wind at each planned arrival, with the advisory note', () => {
     vi.setSystemTime(new Date('2026-08-11T02:00:00Z'));
     const body = renderPlan({ weatherGrid: testGrid('2026-08-11T00:00:00Z') });
-    expect(body.match(/Wind 9\.7 kn gust 19\.4 from 000/g)).toHaveLength(2);
+    expect(visibleText(body).match(/Wind 9\.7 kn gust 19\.4 from 000/g)).toHaveLength(2);
     // The wind line spans the metric columns rather than wrapping down one of them.
     expect(body.match(/class="leg-line leg-line--metrics leg-line--forecast/g)).toHaveLength(2);
     expect(body).toContain('advisory only');
@@ -178,7 +179,7 @@ describe('RouteEditPlan planning cues', () => {
     expect(body).toContain('Refresh failed; showing retained forecast');
     expect(body).toContain('Wave data unavailable; wind model only');
     expect(body).toContain('Open Forecast');
-    expect(body).toContain('Wind 9.7 kn');
+    expect(visibleText(body)).toContain('Wind 9.7 kn');
   });
 
   it('shows no wind line when the grid does not cover the arrival times', () => {
@@ -210,6 +211,7 @@ describe('RouteEditPlan planning cues', () => {
         landDistance: 'km',
       },
     });
-    expect(body).toContain('Wind 5.0 m/s gust 10.0 from 000');
+    expect(visibleText(body)).toContain('Wind 5.0 m/s gust 10.0 from 000');
+    expect(body).toMatch(/Wind <span class="num[^"]*">5\.0<\/span>/);
   });
 });

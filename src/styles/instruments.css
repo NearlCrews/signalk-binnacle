@@ -29,6 +29,7 @@
 }
 .tile .num {
   font-size: var(--hero-size);
+  font-weight: 700;
   line-height: var(--hero-leading);
   white-space: pre-line;
 }
@@ -96,7 +97,10 @@
   background: var(--surface-raised);
   border-color: var(--border);
 }
+/* Wind shares the full width with the rose and relative angle. Scale its speed more
+   gradually so it stays close to the neighboring half-width readouts. */
 .tile--wide {
+  --hero-size: clamp(var(--text-readout-lg), 10cqi, 2.5rem);
   grid-column: 1 / -1;
 }
 /* A no-sensor gloss is one line; it never earns a full row. */

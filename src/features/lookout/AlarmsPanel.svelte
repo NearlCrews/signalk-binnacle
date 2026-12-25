@@ -855,9 +855,26 @@ const listHasActions = $derived(
 /* In a narrow panel the two action slots take their own row beneath the message, still two equal
    columns, rather than squeezing the message into a one-word column. */
 @container (max-width: 26rem) {
+  .alert-row {
+    grid-template-columns: 6rem minmax(0, 1fr);
+  }
   .alert-actions {
     grid-column: 1 / -1;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Once the severity and message cannot share a line, give each the full width. */
+@container (max-width: 16rem) {
+  .alert-row,
+  .alert-actions {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
+  }
+  .alert-row > .badge {
+    white-space: normal;
+  }
+  .slot-empty {
+    display: none;
   }
 }
 /* On the shared .btn base; a mute reads as a row, not a centered button. */

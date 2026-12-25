@@ -25,9 +25,9 @@ function cell(html: string): string {
 }
 
 describe('StatusCell', () => {
-  it('says All clear with the connection dot while nothing is wrong', () => {
+  it('says Link up with the connection dot while nothing is wrong', () => {
     const html = cell(body([]));
-    expect(text(html)).toBe('Status All clear');
+    expect(text(html)).toBe('Status Link up');
     expect(html).toContain('status-dot');
     expect(html).not.toMatch(/status-cell--(warning|alarm|info)/);
     expect(html).toContain('aria-haspopup="dialog"');
