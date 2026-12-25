@@ -565,6 +565,8 @@ test('the first-run welcome yields to an opened panel at 320px', async ({ page }
 
   await openMenuItem(page, 'Find places');
   await expect(banner).toBeHidden();
+  // The launcher can still cover the new panel during its exit transition.
+  await expect(page.locator('#app-menu-launcher')).toBeHidden();
   const panel = page.getByRole('complementary', { name: 'Find places' });
   const close = panel.getByRole('button', { name: 'Close find places' });
   await expectActionReachable(close);
