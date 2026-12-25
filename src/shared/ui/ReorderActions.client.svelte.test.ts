@@ -1,4 +1,4 @@
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync, mount, tick, unmount } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import ReorderActions from './ReorderActions.svelte';
 
@@ -25,7 +25,9 @@ describe('individual reorder actions', () => {
       trigger.click();
       flushSync();
       const items = [...target.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-      await vi.waitFor(() => expect(document.activeElement).toBe(items[0]));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await tick();
+      expect(document.activeElement).toBe(items[0]);
       items[0].focus();
       const key = new KeyboardEvent('keydown', {
         key: 'ArrowDown',

@@ -237,7 +237,9 @@ describe('anchored menu over the status bar', () => {
     if (!surface || !action) throw new Error('no action');
     try {
       // An anchored surface stays hidden, and so unfocusable, until it is placed.
-      await vi.waitFor(() => expect(getComputedStyle(surface).visibility).toBe('visible'));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await tick();
+      expect(getComputedStyle(surface).visibility).toBe('visible');
       for (const next of [test.trigger, anchor]) {
         action.focus();
         expect(document.activeElement).toBe(action);

@@ -1,4 +1,4 @@
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ChartContextMenu from './ChartContextMenu.svelte';
 
@@ -26,12 +26,13 @@ async function mountMenu(): Promise<HTMLDivElement> {
     void unmount(component);
     target.remove();
   });
-  await vi.waitFor(() => {
-    const surface = target.querySelector<HTMLElement>('.chart-context-menu');
-    if (!surface) throw new Error('Missing chart actions surface');
-    expect(getComputedStyle(surface).visibility).toBe('visible');
-    expect(document.activeElement).toBe(button(target, 'Go to here'));
-  });
+  // Wait for AnchoredMenu's placement frame and the Svelte flush that hands off focus.
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  await tick();
+  const surface = target.querySelector<HTMLElement>('.chart-context-menu');
+  if (!surface) throw new Error('Missing chart actions surface');
+  expect(getComputedStyle(surface).visibility).toBe('visible');
+  expect(document.activeElement).toBe(button(target, 'Go to here'));
   return target;
 }
 
