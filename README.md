@@ -16,24 +16,18 @@ before you leave shore to use them without internet access.
 > advisory, cross-check your primary instruments, and carry independent means
 > of navigation.
 
-## What's new in 0.24.1
+## What's new in 0.24.2
 
-- **More room for the chart.** One status bar puts the menu and man
-  overboard (MOB) control at opposite ends of the screen.
-- **Find warnings in one place.** Tap the Status cell to see each fault
-  and the actions available for it.
-- **Switch to night mode in one tap.** Pin the toggle to return to your
-  previous theme just as quickly.
+- **Find a tool faster.** Filter the menu by name, group, or setting.
+  Press `/` while the menu is open to jump to the filter.
+- **Review a passage.** Browse recorded tracks and preview GPX files
+  before importing them with a Signal K Tracks provider.
+- **See marine forecasts again.** The weather map shows waves, swell,
+  currents, and sea temperature wherever data is available.
+- **Track active alarms.** Acknowledged alarms stay visible until the
+  condition clears. Alarms also show their location when available.
 
-[Release notes for 0.24.1](https://github.com/NearlCrews/signalk-binnacle/blob/main/CHANGELOG.md#v0241) · [Full changelog](https://github.com/NearlCrews/signalk-binnacle/blob/main/CHANGELOG.md)
-
-**Since 0.24.1 (unreleased).** The development version restores waves,
-currents, and sea temperature, follows the server's depth units, and keeps
-acknowledged alarms visible until they clear. It also fixes anchor watch
-for users with read and write access on secured servers. Filter the menu by
-tool or setting, refresh saved lists, and keep line breaks in watch notes.
-With a Signal K
-Tracks provider, you can [review recorded tracks, import GPX files, and trim a time span](https://github.com/NearlCrews/signalk-binnacle/blob/main/docs/tracks.md).
+[Release notes for 0.24.2](https://github.com/NearlCrews/signalk-binnacle/blob/main/CHANGELOG.md#v0242) · [Full changelog](https://github.com/NearlCrews/signalk-binnacle/blob/main/CHANGELOG.md)
 
 ## Features
 
@@ -73,14 +67,15 @@ npm install signalk-binnacle
 1. Open **Binnacle** from **Webapps** on your Signal K server.
 2. On a secured server, approve the request under **Security** → **Access
    Requests** with read and write access, then reload Binnacle.
-3. Choose a chart under **Charts**. Long-press or right-click the chart
-   and select **Drop waypoint** to mark a place.
+3. Open **Menu** → **Layers and charts** and choose a chart. Long-press
+   or right-click the chart and select **Drop waypoint** to mark a place.
 4. Open **Help** and follow **Get set up**. Check **Offline charts** for
    coverage before leaving shore.
 
 ## Documentation
 
 - [Menu and controls](https://github.com/NearlCrews/signalk-binnacle/blob/main/docs/menu-items.md)
+- [Track history and GPX imports](https://github.com/NearlCrews/signalk-binnacle/blob/main/docs/tracks.md)
 - [Offline charts](https://github.com/NearlCrews/signalk-binnacle/blob/main/docs/offline-charts.md)
 - [Profiles and privacy](https://github.com/NearlCrews/signalk-binnacle/blob/main/docs/profiles.md)
 - [All guides](https://github.com/NearlCrews/signalk-binnacle/blob/main/docs/README.md)

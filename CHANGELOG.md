@@ -6,85 +6,69 @@ All notable changes to Binnacle are documented here. The format follows
 
 ## [Unreleased]
 
+<a id="v0242"></a>
+
+## [0.24.2] - 2026-12-25
+
 ### Added
 
 - Filter the menu by tool, group, or setting. Press `/` in the menu to focus the filter.
-- Refresh saved routes, waypoints, and tracks without reopening the panel. Use the current
-  time to update a passage plan.
+- Browse track history and preview GPX tracks before importing them with a Signal K Tracks
+  provider. Administrators can trim a time span if the provider supports partial deletion.
+- See recent AIS trails in the chart area through the Signal K Tracks API. Older servers can
+  still use the tracks plugin.
+- Refresh saved routes, waypoints, and tracks without reopening the panel. Update a passage
+  plan with the current time.
 - Turn off dimming or resume automatic theme selection directly in Display.
-
-- Review track history and preview a GPX track before importing it with a Signal K Tracks provider.
-  Administrators can trim a time span with a provider that supports partial deletion.
-- See recent AIS trails in the chart area through the Signal K Tracks API. Older servers can still
-  use the tracks plugin.
-- Turn the collision alarm or the shallow water alarm off on this display, from its section in the
-  Alarms panel. An alarm that is off gives no sound, pop-up, or spoken alert until you turn it back
-  on, even after a reload, and the status bar shows **Alarm off** with **Turn on** the whole time.
-  The chart, the AIS list, and the depth readout still show the risk. Man overboard, the anchor
-  watch, and other Signal K alarms are not affected.
-- Show where on the vessel an alarm comes from, such as "High temperature (Engine Room)", in the
-  alarm strip, the Alarms panel, and the spoken announcement. Signal K server 2.38 and later sends
-  the location, and NMEA 2000 alerts carry it.
-- Show an instrument tile in the unit set for its path on the Signal K server, when somebody set one.
+- Turn off the collision or shallow water alarm on this display. The setting persists after
+  a reload. While an alarm is off, it gives no sound, pop-up, or spoken alert. The status bar
+  shows **Alarm off** and offers **Turn on**. Risk indicators remain visible on the chart,
+  in the AIS list, and on the depth readout. Other alarms are unaffected.
+- See and hear an alarm's location when Signal K supplies it. Instrument tiles also use the
+  display units configured for individual paths on the server.
 
 ### Changed
 
-- Keep an acknowledged alarm on the alarm strip, quiet and marked Acknowledged, until its condition
-  clears. It used to disappear as if it were resolved. An alarm nobody has acknowledged still comes
-  first.
-- Releases publish through npm trusted publishing, with no stored token.
+- Acknowledged alarms stay visible and quiet until the condition clears. Unacknowledged
+  alarms appear first. Silencing or acknowledging a man overboard or anchor drag alarm on
+  another station quiets it here too.
+- Route navigation follows the boat's `autoAdvance` setting when the Course API provides it.
+  With advancement off or set to perpendicular, entering the arrival circle no longer
+  advances the route.
+- Releases use npm trusted publishing and include the source commit in the package.
 
 ### Fixed
 
-- Keep a held key from confirming an action and let Escape cancel a confirmation first.
-  Cancel a pending navigation action when its destination changes.
-- Show the depth unit used for anchor calculations. Keep the closest approach distance and
-  time together when a vessel reports incomplete information.
-- Keep line breaks in watch handoffs and logbook entries. Preserve logbook drafts when
-  adding suggestions and offer a retry when loading warnings fails.
-- Wrap long menu names and keep the menu filter and emergency controls reachable with large text.
-
-- Keep a second station's alarm active when another source clears the same Signal K path.
-- Recover radar updates after a failed power command and clear old echoes when changing radars.
-- Align weather layers with chart coordinates. Use compatible forecast readings together for
-  wind and pressure warnings, and distinguish low visibility from fog.
-- Preserve profile edits during startup and check other tabs for unsaved work before forgetting
-  credentials. Check recent logbook entries when a save cannot be confirmed.
-- Recheck storage before downloading a chart area. Keep the proposed name when adjusting a copy
-  and count empty tiles toward download progress.
-- Keep short alarm transitions visible, reconnect when credentials change, and discard data from
-  the previous session. Stale AIS motion no longer drives a new collision prediction.
-- Check control permissions and current autopilot state before sending commands. Show partial
-  anchor watch failures and preserve other alarm zones when setting a shallow water warning.
-- Use imperial gallons consistently in tank readouts and trends. Recover the waypoint list when a
-  change fails.
-- Skip hidden controls when using Tab in toolbar menus. Use the up and down arrow keys to open
-  a menu at its last or first item.
-- Show waves, swell, ocean current, and sea temperature on the weather map again. Open-Meteo refused
-  every one of these requests over a temperature unit it does not offer, so the map said "waves
-  unavailable". The current's speed is also now asked for in a way the service honors; it would have
-  read 3.6 times too high.
-- Show waves along a coast. One inland cell used to hide them for the whole forecast area. Now only
-  the cells with no sea nearby are blank.
-- Drop, move, and raise the anchor through signalk-anchoralarm-plugin on a secured server. Binnacle
-  used plugin routes that need an administrator, so with ordinary read and write access every drop
-  fell back to a watch in this browser alone, without saying so. The Anchor panel now says when the
-  server refuses a drop.
-- Keep a man overboard alarm up when the server will not clear it from this station, and say where
-  to clear it. Cancel used to report it cleared here while it still stood at the station that raised
-  it.
-- Quiet the man overboard and anchor drag alarms here when another station silences or acknowledges
-  them. The strip stays up.
-- Save an added vector chart to the Signal K server. The server refused the chart's format, so other
-  devices never received it.
-- Show water depth in the server's depth unit when it differs from the length unit.
-- Point the App Store at the screenshots' real place in the package.
-- Scroll the session chronology in the Alarms panel from the keyboard.
-- Raise the boat-wide collision alert again when another display clears it while this one still sees
-  the danger.
-- Respect the boat's `autoAdvance` setting, which a coming Signal K server release adds to the
-  Course API. With it set to off or perpendicular, Binnacle no longer moves the route on at the
-  arrival circle.
+- Preserve an incoming man overboard mark during local confirmation. If the server refuses
+  to clear an alarm, keep it visible and identify where to clear it.
+- Prevent a held key from confirming an action. Escape cancels the confirmation first.
+  Discard expired confirmations and cancel pending navigation when the destination changes.
+- Check permissions and the current autopilot state before sending commands. Keep short
+  alarm transitions visible and preserve a second station's alarm when another source clears
+  the same path. Restore the shared collision alert if the danger persists.
+- Keep closest approach distance and time together for incomplete AIS reports. Ignore stale
+  motion when predicting collisions.
+- Drop, move, and raise the anchor on secured servers with ordinary read and write access
+  through signalk-anchoralarm-plugin. Report refused and partially completed changes.
+  Preserve other alarm zones when setting a shallow water warning.
+- Follow the server's depth unit for water depth and show the unit used in anchor calculations.
+  Use imperial gallons consistently in tank readouts and trends.
+- Restore waves, swell, ocean current, and sea temperature on the weather map. Correct current
+  speeds, align layers with the chart, and keep coastal waves visible beside inland cells.
+  Combine compatible forecast readings for wind and pressure warnings, distinguish low
+  visibility from fog, and offer a retry when warnings fail to load.
+- Resume radar updates after a failed power command. Clear old echoes when changing radars.
+- Save vector charts in the format Signal K accepts. Recheck storage before downloading,
+  retain the proposed name when adjusting a copy, and count empty tiles toward progress.
+  Restore the waypoint list after a failed change.
+- Preserve profile edits during startup. Check other tabs for unsaved work before forgetting
+  credentials, reconnect when credentials change, and discard data from the previous session.
+- Keep line breaks in watch handoffs and logbook entries. Preserve drafts when adding
+  suggestions or saving, and check recent entries when a save cannot be confirmed.
+- Wrap long menu names and keep filters, sort buttons, and emergency controls reachable with
+  large text. Skip hidden toolbar controls with Tab, open menus with the arrow keys, and
+  scroll alarm history with the keyboard.
+- Point the Signal K App Store to the packaged screenshots.
 
 <a id="v0241"></a>
 

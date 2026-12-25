@@ -137,6 +137,9 @@ Only after the owner explicitly approves publication:
    install from the registry.
 
 The workflow rejects a tag that disagrees with `package.json` or points to a commit outside `main`.
+The build job writes the release commit to `gitHead` in its temporary checkout and checks the
+packed manifest before uploading the archive. The publish job receives that archive without a
+Git checkout. Verify that `npm view signalk-binnacle@<version> gitHead` matches the tagged commit.
 
 The publish job uses npm trusted publishing: npm exchanges the job's `id-token: write` identity for a
 short-lived credential, so the repository stores no npm token, and the release carries provenance.

@@ -61,7 +61,10 @@ jobs:
       - name: Pack the verified application
         run: |
           mkdir artifacts
+          # The publish job receives only this archive and has no Git checkout.
+          npm pkg set gitHead="$GITHUB_SHA"
           npm pack --ignore-scripts --pack-destination artifacts
+          test "$(tar -xOf ./artifacts/*.tgz package/package.json | jq -r '.gitHead')" = "$GITHUB_SHA"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-package

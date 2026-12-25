@@ -1019,7 +1019,11 @@ test('large text keeps sort labels inside their buttons on a narrow chart', asyn
   await setRootFontSize(page, 200);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await stubVesselsSelf(page);
-  await page.goto('/');
+  await page.goto(FIXTURE_ORIGIN);
+  await waitForSignalKConnection(page);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
   for (const term of ['Find places', 'Nearby vessels (AIS)']) {
     await openMenuItem(page, term);
     const sorts = page.locator('.slide-over .nav-sort button');
@@ -1034,10 +1038,7 @@ test('large text keeps sort labels inside their buttons on a narrow chart', asyn
     }
     for (const control of await sorts.all()) {
       await expectNoHorizontalOverflow(control);
-      await control.evaluate((button) =>
-        button.scrollIntoView({ block: 'center', behavior: 'instant' }),
-      );
-      await expectHelmHitTarget(control);
+      await expectHelmHitTarget(control, { center: true });
     }
     await page.keyboard.press('Escape');
     await expect(sorts).toHaveCount(0);

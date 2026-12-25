@@ -142,10 +142,11 @@ When planning a passage, **Use current time** resets the departure to the local 
   an armed confirmation. Absent-API, absent-provider, access, and unreachable states are distinct,
   and the helm remains responsible.
 - **Logbook** reads and writes the ship's log through the signalk-logbook plugin. The panel shows
-  entries from the last two days, newest first, and a composer; taking a watch handoff, starting or stopping
-  navigation, and dropping or raising the anchor each offer a prefilled factual entry, and nothing
-  is ever logged without a tap. A pending or failed write preserves the draft, and closing the panel
-  does not discard typed text. If a save is unconfirmed, check recent entries before retrying.
+  entries from the last two days, newest first. Taking a watch handoff, starting or stopping
+  navigation, and dropping or raising the anchor each offer a suggested entry. You can add a
+  suggestion to your draft without losing text or line breaks. Nothing is logged until you save.
+  A pending or failed save preserves the draft, as does closing the panel. If a save is
+  unconfirmed, check recent entries before retrying.
   **Refresh entries** and bounded visible-panel refreshes update the
   list; failures retain the accepted entries with an explanation. Access requires a Signal K
   administrator browser session, not a read-write device token. **Sign in to Signal K (new tab)**
@@ -218,9 +219,10 @@ When planning a passage, **Use current time** resets the departure to the local 
   datum or unknown datum, fetch age, and dated event times with a time zone. Its distance is from
   the anchor or fresh vessel fix, not the chart center. Predictions do not adjust the watch radius.
 - **Man overboard** captures the press time and available fresh position when its confirmation
-  opens. Confirming commits that mark locally and publishes it as a standard Signal K
-  `notifications.mob` delta. No fix still raises
-  the alarm but cannot supply a mark position. An unconfirmed raise lost to a closed socket is
+  opens. If another station raises the alarm during confirmation, Binnacle keeps the incoming
+  mark. Otherwise, confirming saves the mark locally and publishes it as a Signal K
+  `notifications.mob` delta. Without a fix, the alarm still sounds but has no position.
+  An unconfirmed raise lost to a closed socket is
   replayed on reconnect with its original position and time, not the boat's later fix. The strip
   warns when server sharing is unconfirmed or blocked. A received MOB without a valid original
   time reports elapsed time as unknown. Steering to the mark and canceling MOB require separate

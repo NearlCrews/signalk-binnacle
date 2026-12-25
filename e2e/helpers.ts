@@ -96,11 +96,15 @@ export async function expectInsideViewport(surface: Locator, page: Page): Promis
 
 // Safety chrome and its touch-lock holes update through layout observers. Visibility alone can
 // precede that update, so require the real 44 px hit target with the normal bounded expectation.
-export async function expectHelmHitTarget(control: Locator): Promise<void> {
+export async function expectHelmHitTarget(
+  control: Locator,
+  { center = false } = {},
+): Promise<void> {
   await expect(control).toBeVisible();
   await expect
     .poll(() =>
-      control.evaluate((element) => {
+      control.evaluate((element, scrollToCenter) => {
+        if (scrollToCenter) element.scrollIntoView({ block: 'center', behavior: 'instant' });
         const box = element.getBoundingClientRect();
         if (box.width < 44 || box.height < 44) {
           return `Target is ${box.width} by ${box.height} CSS px; at least 44 by 44 required`;
@@ -109,7 +113,7 @@ export async function expectHelmHitTarget(control: Locator): Promise<void> {
         return hit !== null && element.contains(hit)
           ? null
           : `Target center hits ${hit?.outerHTML.slice(0, 500) ?? 'nothing'}`;
-      }),
+      }, center),
     )
     .toBeNull();
 }
