@@ -514,6 +514,8 @@ type ConditionsProvenance = 'provider' | 'Open-Meteo' | 'mixed';
 export interface PointConditions {
   timeMs: number;
   provenance?: ConditionsProvenance;
+  // Fields taken from the grid in an otherwise provider-sourced forecast row.
+  gridFill?: { timeMs: number; fields: readonly string[] };
   windMs?: number;
   fromRad?: number;
   gustMs?: number;
@@ -624,7 +626,7 @@ export function conditionsFromSignalK(d: SignalKWeatherData): PointConditions {
     waterTempK: d.water?.temperature,
     precipitationMm: precipitationMm(d),
     precipitationType: d.outside?.precipitationType,
-    precipIsRate: false,
+    precipIsRate: d.outside?.precipitationVolume === undefined ? undefined : false,
     uvIndex: d.outside?.uvIndex,
     sunriseMs: parsedTime(d.sun?.sunrise),
     sunsetMs: parsedTime(d.sun?.sunset),

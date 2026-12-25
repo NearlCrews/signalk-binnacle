@@ -107,7 +107,8 @@ export class MarineRadarStore {
 
   // The store takes ownership of the RadarInfo objects: reconcile writes live control state back
   // onto them, so a caller must hand over freshly built objects, never shared fixtures.
-  setDiscovered(radars: RadarInfo[]): void {
+  setDiscovered(radars: RadarInfo[], preservePower = false): void {
+    const previous = this.selected;
     const normalized = normalizeRadarIdentities(radars);
     this.radars = normalized;
     // A fresh discovery clears a stale read-only warning: if access was granted and the link
@@ -116,7 +117,12 @@ export class MarineRadarStore {
     this.controlsForbidden = false;
     const retained = normalized.find((radar) => radar.id === this.selectedId);
     if (retained) {
-      this.operationalStatus = retained.status;
+      if (preservePower || this.pendingControls[POWER_PENDING_KEY]) {
+        retained.status = previous?.status;
+      } else {
+        retained.status ??= this.operationalStatus;
+        this.operationalStatus = retained.status;
+      }
     } else {
       const first = normalized[0];
       this.selectedId = first?.id;
@@ -185,10 +191,7 @@ export class MarineRadarStore {
     for (const [id, entry] of Object.entries(controls)) {
       if (!entry || pending.has(id) || (powerPending && POWER_CONTROL_IDS.has(id))) continue;
       applied[id] = entry;
-      this.controlEntries[id] = entry;
-      this.areaVersion += 1;
-      if (entry.value !== undefined) this.controlValues[id] = entry.value;
-      if (entry.auto !== undefined) this.controlAuto[id] = entry.auto;
+      this.setControlEntry(id, entry);
       if (POWER_CONTROL_IDS.has(id)) {
         const status = statusFromPower(entry.value);
         if (status) this.operationalStatus = status;

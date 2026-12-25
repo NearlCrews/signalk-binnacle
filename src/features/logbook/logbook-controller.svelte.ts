@@ -61,6 +61,18 @@ export function createLogbookController(deps: LogbookDeps): LogbookController {
   let error = $state<string | undefined>();
   let suggestion = $state<LogbookSuggestion | undefined>();
   let loadGeneration = 0;
+  let refused = false;
+
+  function retireReads(): void {
+    loadGeneration += 1;
+    refreshing = false;
+    if (loadState === 'loading') loadState = 'idle';
+  }
+
+  function clearRefusal(): void {
+    if (refused) error = undefined;
+    refused = false;
+  }
   let started = false;
   let draft = $state('');
   let seededText = $state('');
@@ -91,6 +103,7 @@ export function createLogbookController(deps: LogbookDeps): LogbookController {
     if (generation !== loadGeneration) return;
     lastCheckedMs = now();
     if (result.state === 'ok') {
+      clearRefusal();
       entries = result.entries;
       availability = 'available';
       loadState = 'ready';
@@ -113,8 +126,11 @@ export function createLogbookController(deps: LogbookDeps): LogbookController {
   async function recheck(): Promise<void> {
     if (checking) return;
     checking = true;
+    const generation = loadGeneration;
     try {
       const result = await detectLogbook(deps.origin(), deps.getToken());
+      if (generation !== loadGeneration) return;
+      if (result === 'available') clearRefusal();
       availability = result;
       if (result === 'available') await refresh();
     } finally {
@@ -130,14 +146,26 @@ export function createLogbookController(deps: LogbookDeps): LogbookController {
 
   const addEntry = withBusy(async (text: string): Promise<boolean> => {
     error = undefined;
+    refused = false;
     const cleaned = cleanTruncatedText(text, MAX_LOGBOOK_TEXT_LENGTH);
     if (!cleaned) {
       error = 'Enter the log text first.';
       return false;
     }
+    const submittedOffer = suggestion;
     const outcome = await createLogEntry(deps.origin(), deps.getToken(), cleaned);
     // A 404 mid-session means the plugin was disabled or removed; the panel falls back to its
     // landing state instead of blaming the connection.
+    if (outcome === 'unknown') {
+      error = 'Could not confirm the entry was logged. Check recent entries before trying again.';
+      retireReads();
+      void refresh();
+      return false;
+    }
+    if (outcome === 'unavailable' || outcome === 'access-denied') {
+      retireReads();
+      refused = true;
+    }
     if (outcome === 'unavailable') {
       availability = 'absent';
       error = 'The logbook is no longer available on the server, so the entry was not logged.';
@@ -167,7 +195,7 @@ export function createLogbookController(deps: LogbookDeps): LogbookController {
     loadGeneration += 1;
     refreshing = false;
     // Any successful entry consumes the pending offer: its moment has been logged, edited or not.
-    suggestion = undefined;
+    if (suggestion === submittedOffer) suggestion = undefined;
     void refresh();
     return true;
   }, false);

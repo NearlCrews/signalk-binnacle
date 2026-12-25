@@ -10,7 +10,6 @@ import { DEPTH_SOURCE_LABELS, type OwnVessel } from '$entities/vessel';
 import { asNumber, isLatLon } from '$shared/geo';
 import type { ReactiveClock, UnitsSelection } from '$shared/lib';
 import {
-  CUBIC_METERS_TO_US_GALLONS,
   depthMode,
   formatBearingOr,
   formatDuration,
@@ -31,6 +30,8 @@ import {
   RAD_TO_DEG,
   speedUnit,
   temperatureUnit,
+  volumeUnit,
+  volumeValue,
 } from '$shared/lib';
 import type { MetaZone, SignalKStore } from '$shared/signalk';
 import { SK_PATHS } from '$shared/signalk';
@@ -969,17 +970,6 @@ function formatEnergy(valueJoules: number | undefined): string {
   return (valueJoules / JOULES_PER_KWH).toFixed(1);
 }
 
-function formatVolume(m3: number | undefined, mode: TileDeps['units']['mode']): string {
-  if (m3 === undefined || Number.isNaN(m3)) return PLACEHOLDER;
-  return mode === 'imperial'
-    ? (m3 * CUBIC_METERS_TO_US_GALLONS).toFixed(1)
-    : (m3 * 1000).toFixed(0);
-}
-
-function volumeUnit(mode: TileDeps['units']['mode']): string {
-  return mode === 'imperial' ? 'gal' : 'L';
-}
-
 export function propulsionRpmTileDef(instanceId: string): TileDef {
   const path = `propulsion.${instanceId}.revolutions`;
   const name = titledSource(instanceId, 'engine');
@@ -1138,10 +1128,11 @@ function tankVolumeTileDef(instanceId: string): TileDef {
       const cell = store.cell(path);
       const state = grade(cell, clock);
       const m3 = asNumber(cell.value);
+      const unit = volumeUnit(units.profile);
       return {
         state,
-        value: formatVolume(m3, units.mode),
-        unit: volumeUnit(units.mode),
+        value: formatFixed(volumeValue(m3, units.profile), unit === 'L' ? 0 : 1),
+        unit,
         siValue: m3,
       };
     },

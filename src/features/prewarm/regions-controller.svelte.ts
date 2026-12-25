@@ -88,11 +88,23 @@ interface PollState {
   abort?: AbortController;
 }
 
+const DEFAULT_TTL_DAYS = 30;
+
+function writersFor(client: RegionsClient) {
+  return {
+    position: createLatestWriter<{ positionWarm: PositionWarmSettings }>((payload) =>
+      client.postConfig(payload),
+    ),
+    ttl: createLatestWriter<number>((days) => client.setCacheConfig(days)),
+  };
+}
+
 export class RegionsController {
   readonly #pollMs: number;
   readonly #polls = new Map<string, PollState>();
-  readonly #positionWriter;
-  readonly #ttlWriter;
+  #writers = $state.raw<ReturnType<typeof writersFor>>();
+  #adminAccess = false;
+  #session = 0;
   #rect: RegionRectangle | null = null;
   #activeClient?: RegionsClient;
   #regionsGeneration = 0;
@@ -126,7 +138,7 @@ export class RegionsController {
   regionStatus = $state<Record<string, WarmStatus>>({});
   regionPollError = $state<Record<string, boolean>>({});
   pendingRegion = $state<Record<string, boolean>>({});
-  ttlDays = $state(30);
+  ttlDays = $state(DEFAULT_TTL_DAYS);
   confirmingClear = $state(false);
   clearNote = $state<string | null>(null);
   positionEnabled = $state(false);
@@ -149,12 +161,11 @@ export class RegionsController {
 
   constructor(private readonly deps: RegionsControllerDeps) {
     this.#pollMs = deps.pollMs ?? DEFAULT_POLL_MS;
-    this.#positionWriter = createLatestWriter<{ positionWarm: PositionWarmSettings }>((payload) =>
-      this.deps.getClient().postConfig(payload),
-    );
-    this.#ttlWriter = createLatestWriter<number>((days) =>
-      this.deps.getClient().setCacheConfig(days),
-    );
+    this.#writers = writersFor(deps.getClient());
+  }
+
+  #current(session: number): boolean {
+    return !this.#disposed && this.#session === session;
   }
 
   start(): void {
@@ -166,12 +177,24 @@ export class RegionsController {
   syncClient(): void {
     if (!this.#started || this.#disposed) return;
     const client = this.deps.getClient();
-    if (client === this.#activeClient) return;
+    const admin = this.deps.getAdminAccess();
+    if (client === this.#activeClient && admin === this.#adminAccess) return;
+    this.#session += 1;
+    this.#adminAccess = admin;
+    this.#writers?.position.dispose();
+    this.#writers?.ttl.dispose();
+    this.#writers = writersFor(client);
+    this.#ttlEdited = false;
+    this.ttlDays = DEFAULT_TTL_DAYS;
+    this.armedDelete.cancel();
+    this.confirmingClear = false;
+    this.pendingRegion = {};
+    this.submitting = false;
+    this.cancelNamePrep();
     this.#activeClient = client;
     this.#regionsAbort?.abort();
     this.#statsAbort?.abort();
     this.#positionAbort?.abort();
-    this.#geocodeAbort?.abort();
     for (const id of [...this.#polls.keys()]) this.stopRegionPoll(id);
     this.stats = null;
     this.statsError = null;
@@ -183,6 +206,7 @@ export class RegionsController {
     this.regionPollError = {};
     this.positionLoadError = null;
     this.positionSettingsReady = false;
+    if (!admin) return;
     void this.loadStats();
     void this.loadRegions();
     void this.loadPositionWarm();
@@ -193,6 +217,7 @@ export class RegionsController {
     const map = this.deps.getMap();
     const rectangle = (this.deps.createRectangle ?? createRegionRectangle)(map);
     rectangle.onFinish((next) => {
+      this.cancelNamePrep();
       this.bbox = next;
       this.selectedSources =
         next === null ? [] : defaultSelection(coveringSources(next, [this.minzoom, this.maxzoom]));
@@ -268,7 +293,7 @@ export class RegionsController {
   estimateError = $derived(this.estimateResult.ok ? null : this.estimateResult.message);
   estimateFmt = $derived(formatBytes(this.estimateVal));
   get gate(): boolean {
-    if (this.namePrep || this.stats === null) return false;
+    if (this.stats === null) return false;
     return canDownloadRegion({
       bbox: this.bbox,
       sources: this.activeSourceIds,
@@ -302,20 +327,20 @@ export class RegionsController {
   );
 
   get positionWriterState() {
-    return this.#positionWriter.state;
+    return this.#writers?.position.state ?? 'idle';
   }
 
   get ttlWriterState() {
-    return this.#ttlWriter.state;
+    return this.#writers?.ttl.state ?? 'idle';
   }
 
   retryPositionWrite(): void {
     if (!this.canEditPositionSettings) return;
-    this.#positionWriter.retry();
+    this.#writers?.position.retry();
   }
 
   retryTtlWrite(): void {
-    this.#ttlWriter.retry();
+    if (this.deps.getAdminAccess()) this.#writers?.ttl.retry();
   }
 
   async loadPositionWarm(): Promise<void> {
@@ -357,7 +382,7 @@ export class RegionsController {
     this.#positionGeneration += 1;
     this.#positionAbort?.abort();
     this.positionLoadError = null;
-    this.#positionWriter.submit(
+    this.#writers?.position.submit(
       buildConfigPayload({
         enabled: this.positionEnabled,
         radiusMeters: this.positionRadiusMeters,
@@ -419,10 +444,10 @@ export class RegionsController {
   }
 
   commitTtlDays(entered: number): void {
-    if (!this.deps.getAdminAccess() || !isFiniteNumber(entered)) return;
+    if (!this.deps.getAdminAccess() || !this.stats || !isFiniteNumber(entered)) return;
     this.#ttlEdited = true;
     this.ttlDays = clampInt(entered, 0, 365);
-    this.#ttlWriter.submit(this.ttlDays);
+    this.#writers?.ttl.submit(this.ttlDays);
   }
 
   async clearScrollCache(): Promise<void> {
@@ -430,8 +455,10 @@ export class RegionsController {
     this.confirmingClear = false;
     this.clearNote = null;
     this.error = null;
+    const session = this.#session;
     try {
       const { freedBytes } = await this.deps.getClient().clearScrollCache();
+      if (!this.#current(session)) return;
       const freed = formatBytes(freedBytes);
       this.clearNote =
         freedBytes > 0
@@ -439,6 +466,7 @@ export class RegionsController {
           : 'Nothing to clear.';
       await this.loadStats();
     } catch {
+      if (!this.#current(session)) return;
       this.error = 'Could not clear the scroll cache.';
     }
   }
@@ -473,6 +501,12 @@ export class RegionsController {
         this.loadError = 'Could not load the saved regions. Check the connection and access.';
       } else {
         this.error = 'Could not refresh the saved regions.';
+        // A terminal status stops polling before this refresh. Keep a retry on any
+        // card still showing a download for which no status poll remains.
+        for (const region of this.regions) {
+          if (region.status === 'downloading' && !this.#polls.has(region.id))
+            this.#setPollError(region.id, true);
+        }
       }
     } finally {
       if (generation === this.#regionsGeneration) this.regionsLoading = false;
@@ -570,7 +604,11 @@ export class RegionsController {
   }
 
   async prepareDownload(): Promise<void> {
-    if (!this.gate || this.bbox === null || this.submitting) return;
+    if (!this.gate || this.bbox === null || this.submitting || this.namePrep) return;
+    if (this.regionName.trim()) {
+      this.namePrep = true;
+      return;
+    }
     this.error = null;
     this.submitting = true;
     this.#geocodeAbort?.abort();
@@ -588,18 +626,15 @@ export class RegionsController {
       if (!abort.signal.aborted && this.bbox === startedFor) this.regionName = fallback;
     } finally {
       if (!abort.signal.aborted && this.bbox === startedFor) this.namePrep = true;
-      if (this.#geocodeAbort === abort) this.#geocodeAbort = undefined;
-      this.submitting = false;
+      if (this.#geocodeAbort === abort) {
+        this.#geocodeAbort = undefined;
+        this.submitting = false;
+      }
     }
   }
 
   async saveRegion(): Promise<void> {
-    if (
-      !this.deps.getAdminAccess() ||
-      this.bbox === null ||
-      this.activeSourceIds.length === 0 ||
-      this.submitting
-    ) {
+    if (!this.gate || this.bbox === null || this.submitting) {
       return;
     }
     const enteredName = this.regionName.trim();
@@ -611,6 +646,7 @@ export class RegionsController {
     }
     this.error = null;
     this.submitting = true;
+    const session = this.#session;
     try {
       const { region } = await this.deps.getClient().postRegion({
         bbox: this.bbox,
@@ -619,16 +655,18 @@ export class RegionsController {
         maxzoom: this.maxzoom,
         name,
       });
+      if (!this.#current(session)) return;
       this.namePrep = false;
       this.regionName = '';
       this.#rect?.clear();
       this.subView = 'home';
       await Promise.all([this.loadRegions(), this.loadStats()]);
-      if (!this.#polls.has(region.id)) this.pollRegion(region.id);
+      if (this.#current(session) && !this.#polls.has(region.id)) this.pollRegion(region.id);
     } catch (error) {
+      if (!this.#current(session)) return;
       this.error = error instanceof Error ? error.message : 'Region download failed';
     } finally {
-      this.submitting = false;
+      if (this.#current(session)) this.submitting = false;
     }
   }
 
@@ -646,14 +684,17 @@ export class RegionsController {
     }
     this.error = null;
     this.#setPending(id, true);
+    const session = this.#session;
     try {
       await this.deps.getClient().redownloadRegion(id);
+      if (!this.#current(session)) return;
       await this.loadRegions();
-      if (!this.#polls.has(id)) this.pollRegion(id);
+      if (this.#current(session) && !this.#polls.has(id)) this.pollRegion(id);
     } catch (error) {
+      if (!this.#current(session)) return;
       this.error = error instanceof Error ? error.message : 'Re-download failed';
     } finally {
-      this.#setPending(id, false);
+      if (this.#current(session)) this.#setPending(id, false);
     }
   }
 
@@ -663,14 +704,17 @@ export class RegionsController {
     this.#setPending(id, true);
     const wasPolling = this.#polls.has(id);
     this.stopRegionPoll(id);
+    const session = this.#session;
     try {
       await this.deps.getClient().deleteRegion(id);
+      if (!this.#current(session)) return;
       await Promise.all([this.loadRegions(), this.loadStats()]);
     } catch (error) {
+      if (!this.#current(session)) return;
       this.error = error instanceof Error ? error.message : 'Delete failed';
       if (wasPolling && !this.#disposed) this.pollRegion(id);
     } finally {
-      this.#setPending(id, false);
+      if (this.#current(session)) this.#setPending(id, false);
     }
   }
 
@@ -753,6 +797,7 @@ export class RegionsController {
       return;
     }
     this.error = null;
+    this.cancelNamePrep();
     this.bbox = next;
     try {
       const sources = coveringSources(next, [this.minzoom, this.maxzoom]);
@@ -783,6 +828,7 @@ export class RegionsController {
 
   backToOfflineHome(): void {
     if (this.subView === 'build') {
+      this.cancelNamePrep();
       this.drawing = false;
       this.panelCollapsed = false;
       this.#rect?.clear();
@@ -905,7 +951,11 @@ export class RegionsController {
   }
 
   cancelNamePrep(): void {
-    this.#geocodeAbort?.abort();
+    if (this.#geocodeAbort) {
+      this.#geocodeAbort.abort();
+      this.#geocodeAbort = undefined;
+      this.submitting = false;
+    }
     this.namePrep = false;
     this.regionName = '';
   }
@@ -929,8 +979,8 @@ export class RegionsController {
     this.#positionAbort?.abort();
     this.#geocodeAbort?.abort();
     for (const id of [...this.#polls.keys()]) this.stopRegionPoll(id);
-    this.#positionWriter.dispose();
-    this.#ttlWriter.dispose();
+    this.#writers?.position.dispose();
+    this.#writers?.ttl.dispose();
     this.#highlight?.destroy();
     this.#highlight = null;
   }

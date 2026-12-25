@@ -120,7 +120,7 @@ function openAndFocus(): void {
 
 function focusSelected(): void {
   const idx = options.findIndex((o) => o.value === value);
-  const option = optionElements()[idx >= 0 ? idx : 0];
+  const option = optionElements()[Math.max(idx, 0)];
   const surface = surfaceRef;
   if (!option || !surface) return;
   // Scroll only the picker so a selected symbol stays visible without moving its editor.

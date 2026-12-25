@@ -5,6 +5,7 @@ import {
   createWriteOutcomeGate,
   type PathCell,
   predatesReconnect,
+  type ResourceMutationResult,
   type SignalKStore,
 } from '$shared/signalk';
 import {
@@ -12,6 +13,7 @@ import {
   type AutopilotDevice,
   type AutopilotInfo,
   adjustAutopilotTarget,
+  cleanTargetRadians,
   discoverAutopilots,
   disengageAutopilot,
   engageAutopilot,
@@ -38,7 +40,6 @@ const MAX_STREAMED_ACTIONS = 32;
 // The panel's largest nudge is ten degrees; anything past this bound is a caller bug, not a helm
 // order, and must not reach the pilot.
 const MAX_ADJUST_RADIANS = Math.PI / 4;
-const MAX_TARGET_RADIANS = 2 * Math.PI;
 const STATUS_REFRESH_MS = 30_000;
 const STATUS_STALE_MS = 60_000;
 
@@ -77,8 +78,11 @@ interface Snapshot {
   deviceId: string;
   info: AutopilotInfo;
   // Request-start moment: a value that streamed while the request was in flight remains newer
-  // than the REST snapshot. Command acknowledgments use their acceptance moment.
+  // than the REST snapshot. A command only replaces the leaves it actually changed.
   at: number;
+  engagementThrough?: number;
+  modeThrough?: number;
+  targetThrough?: number;
   generation: number;
   token: string | undefined;
 }
@@ -106,6 +110,7 @@ export function createAutopilotController(deps: AutopilotDeps) {
   let availability = $state<AutopilotPanelAvailability>('unknown');
   let everAvailable = $state(false);
   let devices = $state<AutopilotDevice[]>([]);
+  let discoveryAt = $state(0);
   let userSelectedId = $state<string | undefined>();
   let snapshot = $state<Snapshot | undefined>();
   let infoFailed = $state(false);
@@ -137,6 +142,12 @@ export function createAutopilotController(deps: AutopilotDeps) {
   // The streamed default device, only when it names a discovered device: the API emits
   // defaultPilot under its own 'autopilotApi' source, so no per-device source check applies.
   const streamedDefaultId = $derived.by(() => {
+    if (
+      predatesReconnect(defaultPilotCell, store.generation) ||
+      defaultPilotCell.serverStale !== undefined ||
+      defaultPilotCell.receivedAt <= discoveryAt
+    )
+      return undefined;
     const value = defaultPilotCell.value;
     if (typeof value !== 'string') return undefined;
     return devices.some((device) => device.id === value) ? value : undefined;
@@ -168,7 +179,16 @@ export function createAutopilotController(deps: AutopilotDeps) {
   function overlay(cell: PathCell): unknown {
     if (!cell.streamed || cell.epoch === 0) return undefined;
     if (predatesReconnect(cell, store.generation)) return undefined;
-    if (cell.receivedAt <= (snapshotForSelected?.at ?? 0)) return undefined;
+    const snapshot = snapshotForSelected;
+    const through =
+      cell === stateCell || cell === engagedCell
+        ? snapshot?.engagementThrough
+        : cell === modeCell
+          ? snapshot?.modeThrough
+          : cell === targetCell
+            ? snapshot?.targetThrough
+            : undefined;
+    if (cell.receivedAt <= Math.max(snapshot?.at ?? 0, through ?? 0)) return undefined;
     if (!sourceMatchesSelected(cell)) return undefined;
     if (cell.serverStale !== undefined) return null;
     if (now() - cell.epoch > STATUS_STALE_MS) return null;
@@ -186,7 +206,7 @@ export function createAutopilotController(deps: AutopilotDeps) {
   function overlayTarget(cell: PathCell): number | null | undefined {
     const value = overlay(cell);
     if (value === null) return null;
-    return isFiniteNumber(value) && Math.abs(value) <= MAX_TARGET_RADIANS ? value : undefined;
+    return cleanTargetRadians(value) ?? undefined;
   }
 
   const pilotState = $derived.by(() => {
@@ -205,16 +225,20 @@ export function createAutopilotController(deps: AutopilotDeps) {
 
   const engaged = $derived.by(() => {
     const streamed = overlay(engagedCell);
-    if (typeof streamed === 'boolean') return streamed;
-    // A state that STREAMED fresher than the snapshot maps through the provider's declared
-    // states. A snapshot state must not: the optimistic engage patch flips only the engaged
-    // flag, and mapping the untouched snapshot state would immediately shadow it.
+
+    // Providers can update state and engagement independently. Prefer the later report,
+    // breaking ties with the explicit boolean.
     const streamedState = overlayText(stateCell);
+    if (
+      typeof streamed === 'boolean' &&
+      (typeof streamedState !== 'string' || engagedCell.receivedAt >= stateCell.receivedAt)
+    )
+      return streamed;
     if (typeof streamedState === 'string') {
       const stateOption = options?.states.find((option) => option.name === streamedState);
       if (stateOption !== undefined) return stateOption.engaged;
     }
-    return snapshotForSelected?.info.engaged ?? null;
+    return typeof streamed === 'boolean' ? streamed : (snapshotForSelected?.info.engaged ?? null);
   });
 
   const stateStatus = $derived.by((): 'unknown' | 'ready' | 'stale' | 'lost' => {
@@ -312,6 +336,7 @@ export function createAutopilotController(deps: AutopilotDeps) {
     const generation = ++discoveryGeneration;
     const token = deps.getToken();
     const connectionGeneration = store.generation;
+    const requestedAt = now();
     const discovery = await discoverAutopilots(origin, token);
     if (
       disposed ||
@@ -320,13 +345,14 @@ export function createAutopilotController(deps: AutopilotDeps) {
       connectionGeneration !== store.generation
     )
       return;
-    if (discovery.availability === 'unreachable' && availability === 'available') {
+    if (discovery.availability === 'unreachable' && devices.length > 0) {
       // A transient transport failure must not erase a working pilot's devices and snapshot; the
       // chip degrades to lost and the next rehydrate or retry restores it.
       availability = 'unreachable';
       return;
     }
     availability = discovery.availability;
+    discoveryAt = requestedAt;
     devices = discovery.devices;
     if (discovery.availability !== 'available') {
       // No provider answers for the old snapshot any more; a frozen picture must not survive.
@@ -349,13 +375,24 @@ export function createAutopilotController(deps: AutopilotDeps) {
     void hydrateInfo(id);
   }
 
-  // Optimistic patch on an accepted command: acceptance is a server acknowledgment, so it stands
-  // as a snapshot moment and only later stream values override it. The follow-up silent hydrate
-  // reconciles against REST truth.
-  function applyAccepted(deviceId: string, patch: Partial<AutopilotInfo>): void {
+  // An accepted command updates just its own fields. Advancing the whole snapshot would
+  // resurrect older REST readings and extend the freshness of unconfirmed pilot status.
+  function applyAccepted(deviceId: string, patch: { engaged: boolean } | { mode: string }): void {
     if (disposed || deviceId !== selectedId) return;
-    if (snapshot !== undefined && snapshot.deviceId === deviceId) {
-      snapshot = { ...snapshot, info: { ...snapshot.info, ...patch }, at: now() };
+    if (snapshot?.deviceId === deviceId) {
+      snapshot =
+        'engaged' in patch
+          ? {
+              ...snapshot,
+              info: { ...snapshot.info, ...patch, state: null },
+              engagementThrough: Math.max(stateCell.receivedAt, engagedCell.receivedAt),
+            }
+          : {
+              ...snapshot,
+              info: { ...snapshot.info, ...patch, target: null },
+              modeThrough: modeCell.receivedAt,
+              targetThrough: targetCell.receivedAt,
+            };
     }
     void hydrateInfo(deviceId, true);
   }
@@ -395,25 +432,34 @@ export function createAutopilotController(deps: AutopilotDeps) {
     hydrating = false;
   }
 
+  // The shared transport marks a token read-only before returning a refusal. That change
+  // must not swallow the refusal or prevent the renewed access request.
+  function commandGuard(deviceId: string) {
+    const selection = selectionGeneration;
+    const connection = store.generation;
+    const token = deps.getToken();
+    const context = commandContext();
+    return (outcome?: ResourceMutationResult) =>
+      !disposed &&
+      selectedId === deviceId &&
+      selection === selectionGeneration &&
+      connection === store.generation &&
+      token === deps.getToken() &&
+      (outcome === 'access-denied' || context === commandContext());
+  }
+
   function makeCommand(
     name: AutopilotPendingCommand,
     blockedMessage: string,
-    run: (deviceId: string, current: () => boolean) => Promise<boolean>,
+    run: (
+      deviceId: string,
+      current: (outcome: ResourceMutationResult) => boolean,
+    ) => Promise<boolean>,
   ): () => Promise<void> {
     return withBusy(async () => {
       const deviceId = commandDevice(name === 'disengage');
       if (deviceId === undefined || blockedWrite(blockedMessage)) return;
-      const selection = selectionGeneration;
-      const connection = store.generation;
-      const token = deps.getToken();
-      const context = commandContext();
-      const current = () =>
-        !disposed &&
-        selectedId === deviceId &&
-        selection === selectionGeneration &&
-        connection === store.generation &&
-        token === deps.getToken() &&
-        context === commandContext();
+      const current = commandGuard(deviceId);
       invalidateReads();
       discardAdjustments();
       pendingCommand = name;
@@ -433,7 +479,7 @@ export function createAutopilotController(deps: AutopilotDeps) {
     'Read-only access: the autopilot was not engaged. Request read and write access to command it.',
     async (deviceId, current) => {
       const outcome = await engageAutopilot(origin, deps.getToken(), deviceId);
-      if (!current()) return false;
+      if (!current(outcome)) return false;
       if (
         !accepted(
           outcome,
@@ -453,7 +499,7 @@ export function createAutopilotController(deps: AutopilotDeps) {
     'Read-only access: the autopilot was not released. Request read and write access to command it.',
     async (deviceId, current) => {
       const outcome = await disengageAutopilot(origin, deps.getToken(), deviceId);
-      if (!current()) return false;
+      if (!current(outcome)) return false;
       if (
         !accepted(
           outcome,
@@ -481,24 +527,14 @@ export function createAutopilotController(deps: AutopilotDeps) {
         return;
       }
       pendingCommand = 'mode';
-      const selection = selectionGeneration;
-      const connection = store.generation;
-      const token = deps.getToken();
-      const context = commandContext();
-      const current = () =>
-        !disposed &&
-        selectedId === deviceId &&
-        selection === selectionGeneration &&
-        connection === store.generation &&
-        token === deps.getToken() &&
-        context === commandContext();
+      const current = commandGuard(deviceId);
       invalidateReads();
       discardAdjustments();
       try {
         if (adjustment) await adjustment;
         if (!current() || !stateKnown || deps.writeBlocked()) return;
         const outcome = await setAutopilotMode(origin, deps.getToken(), deviceId, next);
-        if (!current()) return;
+        if (!current(outcome)) return;
         if (
           !accepted(
             outcome,
@@ -556,10 +592,13 @@ export function createAutopilotController(deps: AutopilotDeps) {
   async function flushAdjust(deviceId: string, generation: number, context: string): Promise<void> {
     adjustBusy = true;
     const token = deps.getToken();
-    const current = () =>
+    const connection = store.generation;
+    const current = (outcome?: ResourceMutationResult) =>
       !disposed &&
       generation === adjustmentGeneration &&
-      context === adjustmentContext() &&
+      connection === store.generation &&
+      selectedId === deviceId &&
+      (outcome === 'access-denied' || context === adjustmentContext()) &&
       token === deps.getToken();
     try {
       while (queuedAdjustRadians !== 0 && current()) {
@@ -567,8 +606,10 @@ export function createAutopilotController(deps: AutopilotDeps) {
           Math.sign(queuedAdjustRadians) *
           Math.min(Math.abs(queuedAdjustRadians), MAX_ADJUST_RADIANS);
         queuedAdjustRadians -= delta;
+        const before = target;
+        const receipt = targetCell.receivedAt;
         const outcome = await adjustAutopilotTarget(origin, deps.getToken(), deviceId, delta);
-        if (!current()) return;
+        if (!current(outcome)) return;
         if (
           !accepted(
             outcome,
@@ -579,12 +620,16 @@ export function createAutopilotController(deps: AutopilotDeps) {
           queuedAdjustRadians = 0;
           return;
         }
-        if (snapshot !== undefined && snapshot.deviceId === deviceId) {
-          const current = snapshot.info.target;
+        // A streamed response during the write may already include this nudge.
+        if (
+          snapshot?.deviceId === deviceId &&
+          before !== null &&
+          receipt === targetCell.receivedAt
+        ) {
           snapshot = {
             ...snapshot,
-            info: { ...snapshot.info, ...(current !== null ? { target: current + delta } : {}) },
-            at: now(),
+            info: { ...snapshot.info, target: before + delta },
+            targetThrough: receipt,
           };
         }
       }
@@ -606,7 +651,7 @@ export function createAutopilotController(deps: AutopilotDeps) {
       async (deviceId, current) => {
         const run = kind === 'tack' ? tackAutopilot : gybeAutopilot;
         const outcome = await run(origin, deps.getToken(), deviceId, direction);
-        if (!current()) return false;
+        if (!current(outcome)) return false;
         if (
           !accepted(
             outcome,
@@ -655,7 +700,9 @@ export function createAutopilotController(deps: AutopilotDeps) {
       return selectedId;
     },
     get pilotState() {
-      return stateKnown ? pilotState : null;
+      if (!stateKnown) return null;
+      const mapped = options?.states.find((option) => option.name === pilotState);
+      return mapped && mapped.engaged !== engaged ? null : pilotState;
     },
     get mode() {
       return stateKnown ? mode : null;

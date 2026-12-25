@@ -35,7 +35,7 @@ describe('dailyOutlook', () => {
         fromRad: 0.05,
         gustMs: 14,
         precipitationMm: 2,
-        riskCues: ['Dense fog'],
+        riskCues: ['Fog'],
       },
       { timeMs: atHour(1, 15), windMs: 8, fromRad: 6.2, riskCues: ['Gale-force wind'] },
       { timeMs: atHour(2, 3), windMs: 3 },

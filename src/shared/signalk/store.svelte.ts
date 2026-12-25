@@ -1,4 +1,11 @@
-import { sameJsonValue } from '$shared/lib';
+import { isRecord, sameJsonValue } from '$shared/lib';
+import {
+  AIS_APPROACH_STALE_TTL_MS,
+  AIS_MOTION_STALE_TTL_MS,
+  AIS_STALE_TTL_MS,
+} from './ais-freshness';
+import { NotificationSources } from './notification-sources';
+import { SK_PATHS } from './paths';
 import type { SourceTransition } from './source-trace';
 import type {
   AisTargetState,
@@ -15,8 +22,32 @@ import {
   isRaisedNotificationValue,
   isSoundingNotification,
   NOTIFICATIONS_PREFIX,
+  notificationId,
   notificationSeverityRank,
 } from './types';
+
+// A memoized AIS view drops expired fields, sometimes the entire position. A later sample
+// can make the field visible again even when its coordinates or speed have not changed.
+const AIS_FRESHNESS = new Map<string, number>([
+  [SK_PATHS.position, AIS_STALE_TTL_MS],
+  [SK_PATHS.navigationState, AIS_STALE_TTL_MS],
+  [SK_PATHS.closestApproach, AIS_APPROACH_STALE_TTL_MS],
+  [SK_PATHS.courseOverGroundTrue, AIS_MOTION_STALE_TTL_MS],
+  [SK_PATHS.headingTrue, AIS_MOTION_STALE_TTL_MS],
+  [SK_PATHS.speedOverGround, AIS_MOTION_STALE_TTL_MS],
+]);
+
+function aisFreshnessChanged(
+  path: string,
+  previous: number | undefined,
+  next: number,
+  now: number,
+): boolean {
+  if (previous === undefined || previous === next) return false;
+  const ttl = AIS_FRESHNESS.get(path);
+  // A backward clock on a source change also shortens the memo's expiry, so invalidate it.
+  return ttl !== undefined && (next < previous || (now - previous > ttl && now - next <= ttl));
+}
 
 // How many distinct raised notification paths the mirror will hold. Comfortably above any
 // well-formed server (Signal K alarms are per hazard, not per sample) and far below a memory
@@ -28,7 +59,8 @@ const MAX_MIRRORED_NOTIFICATIONS = 1_000;
 // v2 raise mints a new id per notification: one hazard alarming through a long passage leaves a
 // fresh `notifications.<hazard>.<uuid>` cell behind every time. Every other subscribed path is
 // finite and stable, so this is the one family that needs pruning.
-const MAX_NOTIFICATION_CELLS = 1_000;
+// One spare lets an incoming value be assessed before displacing a mirrored path.
+const MAX_NOTIFICATION_CELLS = MAX_MIRRORED_NOTIFICATIONS + 1;
 
 // How many source transitions a traced cell retains. A well-behaved installation sees a handful in
 // a whole passage; the bound only caps a pathological alternation, whose cue reads the same at
@@ -49,8 +81,7 @@ export interface SourceSample {
 }
 
 // The status fields the alert list renders, so the notification dedup compares them field by field;
-// serializing the status object would allocate per delta for active alarms. canClear is intentionally
-// omitted: Binnacle renders no clear affordance, so a canClear-only change should not bump the version.
+// serializing the status object would allocate per delta for active alarms.
 type Flags = Partial<Record<keyof AlarmStatus, unknown>> | undefined;
 function sameFlags(a: Flags, b: Flags): boolean {
   return (
@@ -58,7 +89,8 @@ function sameFlags(a: Flags, b: Flags): boolean {
     a?.acknowledged === b?.acknowledged &&
     a?.acknowledgedAt === b?.acknowledgedAt &&
     a?.canSilence === b?.canSilence &&
-    a?.canAcknowledge === b?.canAcknowledge
+    a?.canAcknowledge === b?.canAcknowledge &&
+    a?.canClear === b?.canClear
   );
 }
 
@@ -83,6 +115,22 @@ export function predatesReconnect(
   storeGeneration: number,
 ): boolean {
   return cell.epoch > 0 && cell.generation !== storeGeneration;
+}
+
+// A new incident can replace an active one without an intervening normal delta. A device-local
+// mute must never follow an escalation or a replacement into that new incident. Adding an id
+// during REST repair of a bare streamed value is still the same incident.
+function startsActivation(previous: unknown, next: unknown): boolean {
+  if (!isSoundingNotification(next)) return false;
+  if (!isSoundingNotification(previous)) return true;
+  if (!isRecord(previous) || !isRecord(next)) return false;
+  return (
+    (previous.state === 'alarm' && next.state === 'emergency') ||
+    (typeof previous.id === 'string' && typeof next.id === 'string' && previous.id !== next.id) ||
+    (typeof previous.createdAt === 'string' &&
+      typeof next.createdAt === 'string' &&
+      previous.createdAt !== next.createdAt)
+  );
 }
 
 export class PathCell {
@@ -122,9 +170,11 @@ export class PathCell {
   // Bumped only when the sample KEY SET changes (insert or evict), never on an in-place value
   // update, so a consumer is not invalidated per delta frame.
   sourceSamplesRevision = $state(0);
-  // Notification activation sequence. It increments only on quiet-to-sounding transitions, so
-  // acknowledgments survive repeated emergency deltas but reset after a clear and re-raise.
+  // Repeated deltas keep their activation across reconnects and status updates.
   activation = $state(0);
+  notificationSources?: NotificationSources;
+  // A second MOB source can change without displacing the primary alarm.
+  notificationSourcesRevision = $state(0);
 }
 
 export class SignalKStore {
@@ -135,6 +185,8 @@ export class SignalKStore {
   selfContext: string | undefined;
   // Exposed as ReadonlyMap so a consumer cannot mutate past applyFrame and pruneAis, the only
   // write paths that keep the version counters honest; the mutable Maps stay private.
+  // A pruned target can reappear before any consumer sees it disappear. Never reuse a revision.
+  #aisRevision = 0;
   #aisTargets = new Map<string, AisTargetState>();
   get aisTargets(): ReadonlyMap<string, AisTargetState> {
     return this.#aisTargets;
@@ -167,9 +219,8 @@ export class SignalKStore {
   // this without bound, but that is out of scope for a well-formed stream.
   #cells = new Map<string, PathCell>();
 
-  // The notification paths that have a cell, in creation order, so the oldest can be dropped at the
-  // cap without scanning #cells. A dropped cell only loses a resolved notification's last value and
-  // its sounding-activation count; the raised set the alert list renders lives in #notifications.
+  // The notification paths that have a cell, in creation order, so the oldest resolved cell can be
+  // dropped at the cap without scanning unrelated #cells.
   #notificationCellPaths = new Set<string>();
 
   // The watch-critical paths whose cells keep a bounded source-transition trace. Opt-in, so the
@@ -185,7 +236,13 @@ export class SignalKStore {
     if (!cell) {
       cell = new PathCell();
       this.#cells.set(path, cell);
-      if (path.startsWith(NOTIFICATIONS_PREFIX)) this.#trackNotificationCell(path);
+      // The keyed alarm consumers retain reactive references to these two fixed cells.
+      if (
+        path.startsWith(NOTIFICATIONS_PREFIX) &&
+        path !== SK_PATHS.mobNotification &&
+        path !== SK_PATHS.anchorNotification
+      )
+        this.#trackNotificationCell(path);
     }
     return cell;
   }
@@ -193,10 +250,13 @@ export class SignalKStore {
   #trackNotificationCell(path: string): void {
     this.#notificationCellPaths.add(path);
     if (this.#notificationCellPaths.size <= MAX_NOTIFICATION_CELLS) return;
-    const oldest = this.#notificationCellPaths.values().next();
-    if (oldest.done || oldest.value === path) return;
-    this.#notificationCellPaths.delete(oldest.value);
-    this.#cells.delete(oldest.value);
+    // A raised cell owns the other producers still active on its path.
+    for (const candidate of this.#notificationCellPaths) {
+      if (this.#notifications.has(candidate)) continue;
+      this.#notificationCellPaths.delete(candidate);
+      this.#cells.delete(candidate);
+      return;
+    }
   }
 
   // Pre-create the cells a consumer reads. cell() creates a PathCell lazily on first access; if that
@@ -241,13 +301,18 @@ export class SignalKStore {
     if (frame.self.size > 0 || (frame.ais !== undefined && frame.ais.size > 0)) {
       this.lastDataEpoch = frame.epoch;
     }
-    for (const [path, value] of frame.self) {
+    for (const [path, incoming] of frame.self) {
       // Tested once, read twice: this runs per path per flushed frame, and the sounding-activation
       // branch and the mirror ask the same question of the same string.
       const isNotification = path.startsWith(NOTIFICATIONS_PREFIX);
       const cell = this.cell(path);
-      if (isNotification && !isSoundingNotification(cell.value) && isSoundingNotification(value)) {
-        cell.activation += 1;
+      const receivedAt = frame.selfReceipts?.get(path) ?? frame.epoch;
+      let value = incoming;
+      if (isNotification) {
+        cell.notificationSources ??= new NotificationSources();
+        value = cell.notificationSources.stream(incoming, receivedAt);
+        cell.notificationSourcesRevision += 1;
+        if (startsActivation(cell.value, value)) cell.activation += 1;
       }
       cell.value = value;
       const source = frame.selfSources?.get(path);
@@ -257,7 +322,7 @@ export class SignalKStore {
       const at = frame.selfEpochs?.get(path) ?? frame.epoch;
       if (this.#tracedPaths.has(path)) this.#recordTraced(cell, source, value, at);
       cell.epoch = at;
-      cell.receivedAt = frame.selfReceipts?.get(path) ?? frame.epoch;
+      cell.receivedAt = receivedAt;
       cell.generation = generation;
       cell.streamed = true;
       // Any accepted value clears a server stale declaration, null included: the server clears
@@ -273,7 +338,7 @@ export class SignalKStore {
       // anchor republishes the same position on its own schedule, and every version bump makes the
       // list, the collision assessment, and the traffic overlays rebuild and re-clone the whole
       // fleet. Freshness still advances on an identical republish (the epoch is what keeps the
-      // target from aging out), so only the value comparison gates the bump.
+      // target from aging out), so bump only on a value, generation, or freshness change.
       let changed = false;
       for (const [context, incoming] of frame.ais) {
         let target = this.#aisTargets.get(context);
@@ -294,19 +359,20 @@ export class SignalKStore {
         // context, and a target reports a dozen paths a frame.
         const contextEpochs = frame.aisEpochs?.get(context);
         for (const [path, value] of incoming) {
-          const receivedAt = contextEpochs?.get(path) ?? frame.epoch;
+          const measuredAt = contextEpochs?.get(path) ?? frame.epoch;
           const previous = target.values.get(path);
           targetChanged ||=
             (previous === undefined && !target.values.has(path)) ||
             target.generations.get(path) !== generation ||
+            aisFreshnessChanged(path, target.epochs.get(path), measuredAt, frame.epoch) ||
             !sameJsonValue(previous, value);
           target.values.set(path, value);
-          target.epochs.set(path, receivedAt);
+          target.epochs.set(path, measuredAt);
           target.receipts?.set(path, frame.aisReceipts?.get(context)?.get(path) ?? frame.epoch);
           target.generations.set(path, generation);
-          target.lastUpdate = Math.max(target.lastUpdate, receivedAt);
+          target.lastUpdate = Math.max(target.lastUpdate, measuredAt);
         }
-        if (targetChanged) target.revision += 1;
+        if (targetChanged) target.revision = ++this.#aisRevision;
         changed ||= targetChanged;
       }
       if (changed) this.aisVersion += 1;
@@ -501,14 +567,26 @@ export class SignalKStore {
   // status change (a silence, an acknowledgment, the v2 id) that happened while the socket was
   // down sends no delta on the new connection when the producer is transition-only. The same
   // freshness rule as the deletion pass applies: a streamed value at or after the snapshot
-  // outranks it. Cells are not created here; the notification family is unbounded and only the
-  // path-keyed mirror carries it, but an existing cell (the anchor drag grade reads one) gets
-  // the restored value, mirroring how the deletion pass writes the clearing null.
-  upsertReconciledNotification(path: string, value: Value, snapshotEpoch: number): void {
+  // outranks it. Restored alarms need the same bounded activation tracking as streamed ones.
+  upsertReconciledNotification(path: string, incoming: Value, snapshotEpoch: number): void {
     const cell = this.#cells.get(path);
-    if (cell?.streamed && cell.receivedAt >= snapshotEpoch) return;
+    const values = Array.isArray(incoming) ? incoming : [incoming];
+    if (
+      cell?.streamed &&
+      cell.receivedAt >= snapshotEpoch &&
+      (!notificationId(cell.value) || values.some((candidate) => !notificationId(candidate)))
+    )
+      return;
+    const sources = cell?.notificationSources ?? new NotificationSources();
+    if (sources.supersedes(snapshotEpoch)) return;
+    const value = sources.snapshot(values, snapshotEpoch);
     this.#mirrorNotification(path, value);
-    if (cell !== undefined) cell.value = value;
+    if (!cell && !this.#notifications.has(path)) return;
+    const restored = cell ?? this.cell(path);
+    restored.notificationSources = sources;
+    restored.notificationSourcesRevision += 1;
+    if (startsActivation(restored.value, value)) restored.activation += 1;
+    restored.value = value;
   }
 
   reconcileNotifications(paths: ReadonlySet<string>, snapshotEpoch: number): void {
@@ -519,7 +597,11 @@ export class SignalKStore {
       // snapshot is the stale party, and deleting the fresh raise would silently drop a live
       // alarm no later delta restores (transition-only producers never republish).
       const cell = this.#cells.get(path);
-      if (cell?.streamed && cell.receivedAt >= snapshotEpoch) continue;
+      if (cell?.streamed && cell.receivedAt >= snapshotEpoch) {
+        this.upsertReconciledNotification(path, [], snapshotEpoch);
+        continue;
+      }
+      if (cell) cell.notificationSources = undefined;
       this.#notifications.delete(path);
       changed = true;
       // The keyed cells feed their own consumers (the anchor drag grade reads the raw cell), so
@@ -550,7 +632,9 @@ export class SignalKStore {
         if (epoch === undefined || now - epoch <= ttlMs) continue;
         target.values.delete(path);
         target.epochs.delete(path);
+        target.receipts?.delete(path);
         target.generations.delete(path);
+        target.revision = ++this.#aisRevision;
         removed += 1;
       }
     }

@@ -60,6 +60,19 @@ describe('AnchorStrip', () => {
     expect(body.indexOf('Acknowledged')).toBeLessThan(body.indexOf('<span>Raise anchor</span>'));
   });
 
+  it('keeps a new loss of protection actionable beside an acknowledged drag', () => {
+    const body = renderStrip({
+      dragging: true,
+      acknowledged: true,
+      blindCause: 'link-lost',
+      blindAlarm: true,
+    });
+    expect(body).toContain('Anchor dragging');
+    expect(body).toContain('Anchor watch: link down');
+    expect(body).not.toContain('Acknowledged');
+    expect(body).toContain('Acknowledge');
+  });
+
   it('lets a drag outrank the blind causes for the title', () => {
     expect(renderStrip({ dragging: true, blindCause: 'fix-lost' })).toContain('Anchor dragging');
     expect(renderStrip({ dragging: true, blindCause: 'link-lost' })).toContain('Anchor dragging');

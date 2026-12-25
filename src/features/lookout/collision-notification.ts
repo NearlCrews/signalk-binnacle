@@ -29,16 +29,23 @@ export function buildNotification(assessment: Assessment): SkNotification {
   // so the empty check both clears the alert and narrows the type for the fields below.
   const top = assessment.contacts[0];
   if (!top) {
-    return { state: 'normal', method: [], message: 'No collision risk' };
+    return {
+      state: 'normal',
+      method: [],
+      message:
+        assessment.unassessed.length > 0
+          ? 'Collision alert ended. Some contacts could not be assessed.'
+          : 'Collision alert ended.',
+    };
   }
   const name = vesselLabel(top.name, top.id);
   const cpa = formatNm(top.cpaMeters);
-  const tcpa = formatTcpaMin(top.tcpaSeconds);
+  const tcpa = top.receding ? 'Passed' : `${formatTcpaMin(top.tcpaSeconds)} min`;
   const danger = assessment.worst === 'danger';
   return {
     state: danger ? 'alarm' : 'warn',
     method: danger ? ['visual', 'sound'] : ['visual'],
-    message: `Collision ${assessment.worst}: ${name} CPA ${cpa} nm, TCPA ${tcpa} min`,
+    message: `Collision ${assessment.worst}: ${name} CPA ${cpa} nm, TCPA ${tcpa}`,
   };
 }
 
@@ -69,7 +76,9 @@ export class CollisionNotifier {
     let signature: string = value.state;
     if (top) {
       const cpaBucket = Math.round(top.cpaMeters / CPA_BUCKET_METERS);
-      const tcpaBucket = Math.round(top.tcpaSeconds / TCPA_BUCKET_SECONDS);
+      const tcpaBucket = top.receding
+        ? 'passed'
+        : Math.round(top.tcpaSeconds / TCPA_BUCKET_SECONDS);
       signature = `${value.state}|${top.id}|${cpaBucket}|${tcpaBucket}`;
     }
     if (signature === this.#last) return;

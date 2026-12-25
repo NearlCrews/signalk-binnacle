@@ -19,7 +19,11 @@ export async function discoverStreamUrl(fetchFn?: typeof fetch): Promise<string 
   try {
     const url = new URL(advertised, serverOrigin());
     const scheme = { 'ws:': 'ws:', 'wss:': 'wss:', 'http:': 'ws:', 'https:': 'wss:' }[url.protocol];
-    if (!scheme) return undefined;
+    if (!scheme || url.username || url.password || url.hash) return undefined;
+    // These are client-owned handshake parameters. Never adopt a stale grant or a competing
+    // subscription from a discovery document, even on a proxy that adds its own query.
+    url.searchParams.delete('token');
+    url.searchParams.delete('subscribe');
     url.protocol = location.protocol === 'https:' && scheme === 'ws:' ? 'wss:' : scheme;
     return url.toString();
   } catch {
@@ -68,8 +72,14 @@ export function appendToken(url: string, token: string): string {
 // not sent to any third party. To harden, serve Signal K over TLS (wss) so the URL is
 // encrypted in transit, and keep the server's access logs off or scrubbed of `token`.
 // The connection appends `subscribe=none` via appendQuery, so this only adds the token.
-export function streamUrl(token?: string): string {
+export function streamUrl(token?: string, discovered?: string): string {
   const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const base = `${scheme}//${location.host}/signalk/v1/stream`;
+  const origin = `${scheme}//${location.host}`;
+  // The device grant belongs to the Signal K origin that issued it. Anonymous clients may
+  // follow an alternate endpoint, but a credentialed connection stays on the boat server.
+  const base =
+    discovered && (!token || new URL(discovered).origin === origin)
+      ? discovered
+      : `${origin}/signalk/v1/stream`;
   return token ? appendToken(base, token) : base;
 }

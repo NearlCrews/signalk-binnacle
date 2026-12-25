@@ -8,6 +8,10 @@ All notable changes to Binnacle are documented here. The format follows
 
 ### Added
 
+- Review track history and preview a GPX track before importing it with a Signal K Tracks provider.
+  Administrators can trim a time span with a provider that supports partial deletion.
+- See recent AIS trails in the chart area through the Signal K Tracks API. Older servers can still
+  use the tracks plugin.
 - Turn the collision alarm or the shallow water alarm off on this display, from its section in the
   Alarms panel. An alarm that is off gives no sound, pop-up, or spoken alert until you turn it back
   on, even after a reload, and the status bar shows **Alarm off** with **Turn on** the whole time.
@@ -16,7 +20,6 @@ All notable changes to Binnacle are documented here. The format follows
 - Show where on the vessel an alarm comes from, such as "High temperature (Engine Room)", in the
   alarm strip, the Alarms panel, and the spoken announcement. Signal K server 2.38 and later sends
   the location, and NMEA 2000 alerts carry it.
-
 - Show an instrument tile in the unit set for its path on the Signal K server, when somebody set one.
 
 ### Changed
@@ -28,6 +31,22 @@ All notable changes to Binnacle are documented here. The format follows
 
 ### Fixed
 
+- Keep a second station's alarm active when another source clears the same Signal K path.
+- Recover radar updates after a failed power command and clear old echoes when changing radars.
+- Align weather layers with chart coordinates. Use compatible forecast readings together for
+  wind and pressure warnings, and distinguish low visibility from fog.
+- Preserve profile edits during startup and check other tabs for unsaved work before forgetting
+  credentials. Check recent logbook entries when a save cannot be confirmed.
+- Recheck storage before downloading a chart area. Keep the proposed name when adjusting a copy
+  and count empty tiles toward download progress.
+- Keep short alarm transitions visible, reconnect when credentials change, and discard data from
+  the previous session. Stale AIS motion no longer drives a new collision prediction.
+- Check control permissions and current autopilot state before sending commands. Show partial
+  anchor watch failures and preserve other alarm zones when setting a shallow water warning.
+- Use imperial gallons consistently in tank readouts and trends. Recover the waypoint list when a
+  change fails.
+- Skip hidden controls when using Tab in toolbar menus. Use the up and down arrow keys to open
+  a menu at its last or first item.
 - Show waves, swell, ocean current, and sea temperature on the weather map again. Open-Meteo refused
   every one of these requests over a temperature unit it does not offer, so the map said "waves
   unavailable". The current's speed is also now asked for in a way the service honors; it would have

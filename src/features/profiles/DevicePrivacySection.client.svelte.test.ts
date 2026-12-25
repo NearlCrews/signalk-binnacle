@@ -79,9 +79,26 @@ describe('DevicePrivacySection partial failures', () => {
     expect(document.activeElement).toBe(other);
   });
 
-  it('separates one failure from the next and from the sentence that follows', async () => {
+  it('offers a retry without promising a reload when nothing was cleared', async () => {
     const target = mountSection(PARTIAL);
     clickText(target, 'Forget credentials');
+    clickText(target, 'Forget credentials');
+    await vi.waitFor(() => expect(target.textContent).toContain('Try again.'));
+    expect(target.textContent).not.toContain('Reloading');
+    expect(buttonText(target, 'Forget credentials').disabled).toBe(false);
+  });
+
+  it('identifies cache history failures and the pending reload after a partial erase', async () => {
+    const target = mountSection({
+      ...PARTIAL,
+      operation: 'erase-all-local-data',
+      clearedOwnerIds: ['local-settings'],
+      failures: [
+        ...PARTIAL.failures,
+        { ownerId: 'cache-expiration-metadata', message: 'Access denied' },
+      ],
+    });
+    clickText(target, 'Erase all local data');
     const confirm = target.querySelector<HTMLButtonElement>('.btn-danger');
     if (!confirm) throw new Error('no confirm button');
     confirm.click();
@@ -90,7 +107,7 @@ describe('DevicePrivacySection partial failures', () => {
       expect(target.textContent).toContain('Reloading shortly.');
     });
     expect(target.textContent).toContain(
-      'Signal K credentials: Storage is blocked by browser policy; offline browser databases: A database is still open. Reloading shortly.',
+      'Signal K credentials: Storage is blocked by browser policy; offline browser databases: A database is still open; offline cache history: Access denied. Reloading shortly.',
     );
   });
 });

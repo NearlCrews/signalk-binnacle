@@ -20,7 +20,8 @@ const CUE_RANK = [
   'Gale-force wind',
   'Rapid pressure fall',
   'Rough seas',
-  'Dense fog',
+  'Fog',
+  'Low visibility',
   'Strong current',
 ];
 

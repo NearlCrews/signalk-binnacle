@@ -1,4 +1,9 @@
 export { adminLoginUrl, fetchAdminSessionState, isSameOriginPath } from './admin-session';
+export {
+  AIS_APPROACH_STALE_TTL_MS,
+  AIS_MOTION_STALE_TTL_MS,
+  AIS_STALE_TTL_MS,
+} from './ais-freshness';
 export type { UpgradeOutcome } from './auth.svelte';
 export { AuthController } from './auth.svelte';
 export { fullJitterDelay } from './backoff';
@@ -31,8 +36,8 @@ export type {
 export {
   acknowledgeAllNotifications,
   acknowledgeNotification,
-  fetchRaisedNotificationPaths,
   fetchRaisedNotificationsById,
+  fetchRaisedNotificationsTree,
   postNotification,
   resolveNotification,
   silenceAllNotifications,
@@ -49,7 +54,7 @@ export {
 export { createPathMetaCache, RETRY_DELAY_MS } from './path-meta-cache.svelte';
 export { SK_PATHS } from './paths';
 export { resourcesProviderNote } from './provider-note';
-export { fetchProviderIdList, safeProviderId } from './provider-probe';
+export { fetchProviderIdList, fetchProviderIds, safeProviderId } from './provider-probe';
 export {
   adminSessionInit,
   asKeyedObject,

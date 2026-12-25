@@ -1,4 +1,3 @@
-import { evictOldestKey } from '$shared/lib';
 import { fetchPathMeta, type PathMeta, staleWindowMsFromTimeout } from './meta';
 
 // How many failed fetches one path may burn before the cache settles on an empty sentinel. A
@@ -43,14 +42,23 @@ export function createPathMetaCache(
 ) {
   const cache = new Map<string, PathMeta | null>();
   const attempts = new Map<string, number>();
-  const inFlight = new Set<string>();
+  // A request owns its sentinel through the retry delay. Eviction, refresh, and a new
+  // grant retire that ownership so a late response cannot restore stale zones or timeouts.
+  const owners = new Map<string, symbol>();
   let lastToken = getToken();
   let version = $state(0);
 
   function evictOldestIfFull(): void {
     if (cache.size < MAX_CACHED_PATHS) return;
-    const evicted = evictOldestKey(cache);
-    if (evicted !== undefined) attempts.delete(evicted);
+    // A failed or pending lookup never published a window. Avoid creating a path
+    // cell merely to evict that metadata request.
+    const first = cache.entries().next();
+    if (first.done) return;
+    const [evicted, meta] = first.value;
+    if (store && meta?.timeout !== undefined) store.cell(evicted).staleWindowMs = undefined;
+    cache.delete(evicted);
+    attempts.delete(evicted);
+    owners.delete(evicted);
   }
 
   // Resolve a path's meta once. Safe to call from an effect: the sentinel makes repeat calls
@@ -59,12 +67,7 @@ export function createPathMetaCache(
     const token = getToken();
     if (token !== lastToken) {
       lastToken = token;
-      attempts.clear();
-      // Reopen every give-up sentinel; an in-flight sentinel stays, or a stale fetch settling
-      // later could clobber what a fresh one stored.
-      for (const [key, value] of cache) {
-        if (value === null && !inFlight.has(key)) cache.delete(key);
-      }
+      refresh();
     }
     if (cache.has(path)) return;
     evictOldestIfFull();
@@ -76,10 +79,12 @@ export function createPathMetaCache(
     }
     attempts.set(path, tried + 1);
     cache.set(path, null);
-    inFlight.add(path);
+    const owner = Symbol();
+    owners.set(path, owner);
     void fetchPathMeta(origin, token, path).then((result) => {
-      inFlight.delete(path);
+      if (owners.get(path) !== owner) return;
       if (result !== undefined) {
+        owners.delete(path);
         cache.set(path, result);
         attempts.delete(path);
         if (store !== undefined) {
@@ -91,24 +96,24 @@ export function createPathMetaCache(
         return;
       }
       setTimeout(() => {
-        // Only clear the sentinel this failure left: a token-change sweep may already have
-        // removed it, and a newer load may have replaced it with an in-flight fetch of its own.
-        if (inFlight.has(path) || cache.get(path) !== null) return;
+        if (owners.get(path) !== owner) return;
+        owners.delete(path);
         cache.delete(path);
         version += 1;
       }, RETRY_DELAY_MS);
     });
   }
 
-  // Drop every settled answer so the next visit refetches. The server's meta is not immutable: an
-  // admin can change a path's zones or its meta.timeout while Binnacle is connected, and without
-  // this a session that has already cached the old declaration never sees the new one. In-flight
-  // sentinels stay, for the same reason the token sweep keeps them: a fetch settling after the
-  // sweep would otherwise clobber what a fresh one stored.
+  // A server restart or a zone edit can invalidate even a still-pending answer.
   function refresh(): void {
-    for (const [key] of cache) {
-      if (!inFlight.has(key)) cache.delete(key);
-    }
+    // Retire even a previously settled "never stale" override. A failed reload must
+    // fall back to the client window rather than trust a prior server or grant.
+    if (store)
+      for (const [path, meta] of cache) {
+        if (meta?.timeout !== undefined) store.cell(path).staleWindowMs = undefined;
+      }
+    owners.clear();
+    cache.clear();
     attempts.clear();
     version += 1;
   }

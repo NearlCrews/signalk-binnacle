@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SignalKStore, type SKFrame } from '$shared/signalk';
+import { SignalKStore, type SKFrame, setWriteOutcomeListener } from '$shared/signalk';
 import { createFrameFactory } from '$shared/testing';
 import { AUTOPILOTS_PATH } from './autopilot-client';
 import { type AutopilotDeps, createAutopilotController } from './autopilot-controller.svelte';
 
 afterEach(() => {
+  setWriteOutcomeListener(undefined);
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -211,6 +212,31 @@ describe('stream reconcile', () => {
     expect(controller.selectedId).toBe('pypilot');
   });
 
+  it('uses the latest engagement report and does not show a contrary mode state', async () => {
+    stubRoutes();
+    const { controller, store } = makeController();
+    await controller.rehydrate();
+    const frame = createFrameFactory(Date.now());
+    store.applyFrame(frameWithSource(frame({ 'steering.autopilot.engaged': true }), 'pypilot'));
+    store.applyFrame(frameWithSource(frame({ 'steering.autopilot.state': 'standby' }), 'pypilot'));
+    expect(controller.chip.kind).toBe('standby');
+    store.applyFrame(frameWithSource(frame({ 'steering.autopilot.engaged': true }), 'pypilot'));
+    expect(controller.engaged).toBe(true);
+    expect(controller.pilotState).toBeNull();
+  });
+
+  it('drops the prior default after a reconnect when the current discovery names another pilot', async () => {
+    stubRoutes();
+    const { controller, store } = makeController();
+    await controller.rehydrate();
+    const frame = createFrameFactory(Date.now());
+    store.applyFrame(frame({ 'steering.autopilot.defaultPilot': 'backup' }));
+    expect(controller.selectedId).toBe('backup');
+    store.generation++;
+    await controller.rehydrate();
+    expect(controller.selectedId).toBe('pypilot');
+  });
+
   it('presents the engaged chip with mode and target for the strip', async () => {
     stubRoutes();
     const { controller } = makeController();
@@ -261,6 +287,54 @@ describe('commands', () => {
     await controller.disengage();
     expect(controller.commandError).toContain('refused the disengage command');
     expect(requestWriteAccess).toHaveBeenCalled();
+  });
+
+  it.each(['release', 'mode', 'nudge'] as const)(
+    'reports a %s refusal after the transport marks access read-only',
+    async (kind) => {
+      let blocked = $state(false);
+      setWriteOutcomeListener((_ok, status) => {
+        blocked = status === 403;
+      });
+      stubRoutes({ command: () => json({}, 403) });
+      const { controller, requestWriteAccess } = makeController({ writeBlocked: () => blocked });
+      await controller.rehydrate();
+      if (kind === 'release') await controller.disengage();
+      else if (kind === 'mode') await controller.setMode('wind');
+      else controller.adjustTarget(0.1);
+      await vi.waitFor(() => expect(requestWriteAccess).toHaveBeenCalledOnce());
+      expect(controller.commandError).toContain('refused');
+    },
+  );
+
+  it('nudges from the last live target without reverting streamed engagement or mode', async () => {
+    stubRoutes({ info: () => json({ ...INFO, state: 'standby', engaged: false }) });
+    const { controller, store } = makeController();
+    await controller.rehydrate();
+    const frame = createFrameFactory(Date.now());
+    store.applyFrame(
+      frameWithSource(
+        frame({
+          'steering.autopilot.state': 'auto',
+          'steering.autopilot.mode': 'wind',
+          'steering.autopilot.target': 0.3,
+        }),
+        'pypilot',
+      ),
+    );
+    let finish!: (response: Response) => void;
+    stubRoutes({
+      info: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
+    controller.adjustTarget(0.1);
+    await vi.waitFor(() => expect(controller.adjustBusy).toBe(false));
+    expect(controller.engaged).toBe(true);
+    expect(controller.mode).toBe('wind');
+    expect(controller.target).toBeCloseTo(0.4);
+    finish(json(INFO));
   });
 
   it('drops a second command while one is in flight', async () => {

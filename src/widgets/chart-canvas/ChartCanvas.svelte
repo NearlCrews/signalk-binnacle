@@ -174,7 +174,7 @@ interface Props {
   // The lazily-imported route editor chunk failed to load, so the app can surface it.
   onRouteEditorError?: () => void;
   // Whether the server runs the tracks plugin, read per tick so trails light up when known.
-  aisTrailsAvailable?: () => boolean;
+  aisTrailsSource?: () => 'v1' | 'v2' | undefined;
   // Connectivity, so the notes overlay can serve expired cached POIs while offline instead of
   // blanking them at TTL expiry.
   isOnline?: () => boolean;
@@ -248,7 +248,7 @@ const {
   onAddNote,
   onMeasureFrom,
   onRouteEditorError,
-  aisTrailsAvailable,
+  aisTrailsSource,
   isOnline,
   historyProviders,
   timeTravel,
@@ -604,7 +604,7 @@ onMount(async () => {
         savedTracks,
         notesOverlay,
         onAnchorMoved,
-        aisTrailsAvailable: aisTrailsAvailable ?? (() => false),
+        aisTrailsSource: aisTrailsSource ?? (() => undefined),
         historyProviders: historyProviders ?? (() => undefined),
         timeTravel,
         marineRadarLayer,

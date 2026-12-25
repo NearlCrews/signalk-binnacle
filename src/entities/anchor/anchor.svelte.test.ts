@@ -404,6 +404,30 @@ describe('AnchorWatch (server mode)', () => {
     expect(anchor.acknowledged).toBe(false);
   });
 
+  it('does not silence the next activation when a new alarm arrives before updateFix', () => {
+    const { store, anchor } = setup();
+    const alarm = { state: 'emergency', message: 'dragging' };
+    store.applyFrame(
+      frame({ 'navigation.anchor.position': ANCHOR, 'notifications.navigation.anchor': alarm }),
+    );
+    anchor.acknowledge();
+    store.applyFrame(frame({ 'notifications.navigation.anchor': null }));
+    store.applyFrame(frame({ 'notifications.navigation.anchor': alarm }));
+    expect(anchor.quieted).toBe(false);
+  });
+
+  it('suppresses bad radii and geometry the server marks stale', () => {
+    const { store, anchor } = setup();
+    store.applyFrame(
+      frame({ 'navigation.anchor.position': ANCHOR, 'navigation.anchor.maxRadius': -1 }),
+    );
+    expect(anchor.radiusMeters).toBeUndefined();
+    store.applyFrame({ ...frame({}), selfStales: new Map([['navigation.anchor.position', {}]]) });
+    expect(anchor.position).toBeUndefined();
+    expect(anchor.mode).toBe('server');
+    expect(anchor.degraded).toBe(true);
+  });
+
   it('drops a lingering local watch once the server watch appears', () => {
     const { store, anchor, fix } = setup();
     anchor.dropLocal(ANCHOR, 50);

@@ -51,10 +51,11 @@ describe('SetupChecklist', () => {
     const durableDone = { chartOn: true, writeAllowed: true, savedDataProvisioned: true };
     expect(renderChecklist({ ...durableDone, secureContext: false })).not.toContain('Get set up');
     const insecure = renderChecklist({ secureContext: false });
-    expect(insecure).toContain('Serve over HTTPS for browser offline caching');
-    expect(insecure).toContain('the browser disables offline caching');
+    expect(insecure).toContain('Use HTTPS for offline startup and screen wake');
+    expect(insecure).toContain('Binnacle needs the server to open');
+    expect(insecure).toContain('Previously viewed chart blocks and weather can still be cached');
     const secure = renderChecklist({ secureContext: true });
-    expect(secure).toContain('Serve over HTTPS for browser offline caching (done)');
+    expect(secure).toContain('Use HTTPS for offline startup and screen wake (done)');
   });
 
   it('keeps the storage row neutral while the provider probe has not answered', () => {

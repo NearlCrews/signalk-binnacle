@@ -49,7 +49,8 @@ describe('weather condition displays', () => {
             currentSpeedMs: 0.5,
             visibilityM: 800,
             provenance: 'mixed',
-            riskCues: ['Gale-force wind', 'Dense fog'],
+            gridFill: { timeMs: Date.parse('2026-06-03T16:00:00Z'), fields: ['visibilityM'] },
+            riskCues: ['Gale-force wind', 'Fog'],
           },
         ],
         horizonH: 6,
@@ -61,6 +62,6 @@ describe('weather condition displays', () => {
     expect(html).toContain('Waves');
     expect(html).toContain('Visibility');
     expect(html).toContain('Gale-force wind');
-    expect(html).toContain('Test Provider + Open-Meteo');
+    expect(html).toContain('Test Provider + Open-Meteo at');
   });
 });

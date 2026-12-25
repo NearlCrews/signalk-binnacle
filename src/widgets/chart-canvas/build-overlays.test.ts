@@ -94,7 +94,7 @@ function setup(marineRadarLayer?: { id: string }, interactionsAllowed?: () => bo
     onTideStationSelect: vi.fn(),
     interactionsAllowed,
     onAnchorMoved: vi.fn(),
-    aisTrailsAvailable: vi.fn(() => true),
+    aisTrailsSource: vi.fn(() => 'v1'),
     historyProviders: vi.fn(() => ({ providers: [] })),
     timeTravel: { name: 'time-travel', active: false },
     marineRadarLayer,
@@ -181,7 +181,7 @@ describe('buildDynamicOverlays', () => {
     expect(factories.createAisTrailsOverlay).toHaveBeenCalledWith(
       deps.origin,
       deps.getToken,
-      deps.aisTrailsAvailable,
+      deps.aisTrailsSource,
       expect.any(Function),
     );
     const selfContext = factories.createAisTrailsOverlay.mock.calls[0]?.[3];

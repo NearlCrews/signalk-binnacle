@@ -137,6 +137,33 @@ describe('SignalKStore', () => {
     expect(store.pruneAis(70_000, 30_000)).toBe(0);
   });
 
+  it('invalidates a stale AIS view when a stationary target reports fresh data', () => {
+    const store = new SignalKStore();
+    const path = 'navigation.position';
+    const ais = aisMap({ 'vessels.a': { [path]: { latitude: 42, longitude: -83 } } });
+    store.applyFrame({ ...frame({}), epoch: 1_000, ais });
+    const before = store.aisVersion;
+    const revision = store.aisTargets.get('vessels.a')?.revision;
+    store.applyFrame({ ...frame({}), epoch: 500_000, ais });
+    expect(store.aisVersion).toBeGreaterThan(before);
+    expect(store.aisTargets.get('vessels.a')?.revision).not.toBe(revision);
+  });
+
+  it('retires AIS receipts and invalidates views when pruning paths or reusing a context', () => {
+    const store = new SignalKStore();
+    const path = 'navigation.speedOverGround';
+    const ais = aisMap({ 'vessels.a': { [path]: 5 } });
+    store.applyFrame({ ...frame({}), ais });
+    const target = store.aisTargets.get('vessels.a');
+    const before = target?.revision;
+    store.pruneAisPaths([path], 65_000, 60_000);
+    expect(target?.receipts?.has(path)).toBe(false);
+    expect(target?.revision).not.toBe(before);
+    store.pruneAis(500_000, 420_000);
+    store.applyFrame({ ...frame({}), ais, epoch: 501_000 });
+    expect(store.aisTargets.get('vessels.a')?.revision).not.toBe(before);
+  });
+
   it('bumps aisVersion when a republished value actually differs', () => {
     const store = new SignalKStore();
     store.applyFrame({
@@ -308,6 +335,145 @@ describe('SignalKStore', () => {
     store.applyFrame({ ...frame({ 'notifications.mob': null }), generation: 2 });
     store.applyFrame({ ...frame({ 'notifications.mob': emergency }), generation: 2 });
     expect(store.cell('notifications.mob').activation).toBe(2);
+  });
+
+  it('re-arms a muted path on escalation and incident changes across stream and snapshot updates', () => {
+    const store = new SignalKStore();
+    const path = 'notifications.bilge';
+    const alarm = { state: 'alarm' };
+    store.upsertReconciledNotification(path, alarm, 1);
+    const cell = store.cell(path);
+    expect(cell.activation).toBe(1);
+    store.upsertReconciledNotification(path, { ...alarm, id: 'one' }, 2);
+    expect(cell.activation).toBe(1);
+    store.applyFrame(frame({ [path]: { state: 'emergency', id: 'one' } }));
+    expect(cell.activation).toBe(2);
+    const replacement = { state: 'emergency', id: 'two', createdAt: '2026-01-01T12:00:00Z' };
+    store.upsertReconciledNotification(path, replacement, 100_000);
+    expect(cell.activation).toBe(3);
+    store.applyFrame(frame({ [path]: { ...replacement, status: { acknowledged: true } } }));
+    expect(cell.activation).toBe(3);
+    store.applyFrame(frame({ [path]: { ...replacement, createdAt: '2026-01-02T12:00:00Z' } }));
+    expect(cell.activation).toBe(4);
+    store.reconcileNotifications(new Set(), 200_000);
+    store.upsertReconciledNotification(path, replacement, 200_001);
+    expect(cell.activation).toBe(5);
+  });
+
+  it('keeps each producer until its own clear and reveals the other alarm in both consumers', () => {
+    const store = new SignalKStore();
+    const path = 'notifications.mob';
+    const cell = store.cell(path);
+    const send = (id: string, state: string) => store.applyFrame(frame({ [path]: { id, state } }));
+    send('a', 'emergency');
+    send('b', 'normal');
+    expect(cell.value).toMatchObject({ id: 'a' });
+    expect(store.notifications.get(path)).toMatchObject({ id: 'a' });
+    expect(cell.activation).toBe(1);
+    send('b', 'alarm');
+    expect(cell.value).toMatchObject({ id: 'a' });
+    send('a', 'normal');
+    expect(cell.value).toMatchObject({ id: 'b' });
+    expect(store.notifications.get(path)).toMatchObject({ id: 'b' });
+    expect(cell.activation).toBe(2);
+    send('b', 'normal');
+    expect(store.notifications.has(path)).toBe(false);
+  });
+
+  it('keeps a second alarm audible under an acknowledged emergency and restores the emergency on clear', () => {
+    const store = new SignalKStore();
+    const path = 'notifications.fire';
+    const quiet = { state: 'emergency', id: 'a', status: { acknowledged: true } };
+    const alarm = { state: 'alarm', id: 'b' };
+    store.upsertReconciledNotification(path, [quiet, alarm], 1);
+    expect(store.notifications.get(path)).toEqual(alarm);
+    store.applyFrame(frame({ [path]: { id: 'a', state: 'emergency' } }));
+    expect(store.notifications.get(path)).toMatchObject({ id: 'a' });
+    store.applyFrame(frame({ [path]: quiet }));
+    expect(store.notifications.get(path)).toEqual(alarm);
+    store.applyFrame(frame({ [path]: { id: 'b', state: 'normal' } }));
+    expect(store.notifications.get(path)).toEqual(quiet);
+  });
+
+  it('remembers a path-wide clear across an identified raise during a pending snapshot', () => {
+    const store = new SignalKStore();
+    const path = 'notifications.fire';
+    const stale = { state: 'emergency', id: 'a' };
+    const fresh = { state: 'alarm', id: 'b' };
+    store.applyFrame(frame({ [path]: null }));
+    store.applyFrame({ ...frame({ [path]: fresh }), epoch: 1100 });
+    store.upsertReconciledNotification(path, stale, 900);
+    expect(store.notifications.get(path)).toEqual(fresh);
+    store.applyFrame({ ...frame({ [path]: { state: 'normal', id: 'b' } }), epoch: 1200 });
+    expect(store.notifications.has(path)).toBe(false);
+    store.upsertReconciledNotification(path, stale, 1300);
+    expect(store.notifications.get(path)).toEqual(stale);
+  });
+
+  it('does not resurrect an evicted clear during reconciliation at the source cap', () => {
+    const store = new SignalKStore();
+    const path = 'notifications.fire';
+    for (let i = 0; i < 8; i++) {
+      store.applyFrame(frame({ [path]: { id: String(i), state: 'warn' } }));
+    }
+    store.applyFrame(frame({ [path]: { id: 'old', state: 'normal' } }));
+    store.upsertReconciledNotification(path, { id: 'old', state: 'emergency' }, 900);
+    expect(store.notifications.get(path)).toMatchObject({ state: 'warn' });
+  });
+
+  it('prefers sound on a tie, without alternating activations on identical updates', () => {
+    const store = new SignalKStore();
+    const path = 'notifications.fire';
+    const a = { state: 'emergency', id: 'a' };
+    const b = { state: 'emergency', id: 'b' };
+    const muted = { ...b, method: [] };
+    store.upsertReconciledNotification(path, [a, muted], 1);
+    expect(store.notifications.get(path)).toEqual(a);
+    store.applyFrame(frame({ [path]: b }));
+    store.applyFrame(frame({ [path]: a }));
+    expect(store.cell(path).activation).toBe(2);
+    store.applyFrame(frame({ [path]: { state: 'normal', id: 'b' } }));
+    expect(store.notifications.get(path)).toEqual(a);
+    store.applyFrame(frame({ [path]: null }));
+    expect(store.notifications.has(path)).toBe(false);
+  });
+
+  it('reconciles only untouched ids and removes absent sources even with another concurrent update', () => {
+    const store = new SignalKStore();
+    const path = 'notifications.fire';
+    const a = { state: 'emergency', id: 'a' };
+    const b = { state: 'alarm', id: 'b' };
+    store.applyFrame(frame({ [path]: { state: 'normal', id: 'a' } }));
+    store.upsertReconciledNotification(path, [a, b], 900);
+    expect(store.notifications.get(path)).toEqual(b);
+    store.applyFrame({ ...frame({ [path]: { state: 'warn', id: 'c' } }), epoch: 2000 });
+    store.reconcileNotifications(new Set(), 1500);
+    expect(store.notifications.get(path)).toMatchObject({ id: 'c' });
+    store.reconcileNotifications(new Set(), 2100);
+    store.applyFrame(frame({ [path]: { state: 'normal', id: 'c' } }));
+    expect(store.notifications.has(path)).toBe(false);
+  });
+
+  it('never evicts an emergency for a flood of lower priority ids', () => {
+    const store = new SignalKStore();
+    const path = 'notifications.fire';
+    const emergency = { state: 'emergency', id: 'a' };
+    store.applyFrame(frame({ [path]: emergency }));
+    for (let i = 0; i < 100; i++)
+      store.applyFrame(frame({ [path]: { id: String(i), state: 'warn' } }));
+    expect(store.notifications.get(path)).toEqual(emergency);
+  });
+
+  it('keeps reactive MOB and anchor cells through notification churn', () => {
+    const store = new SignalKStore();
+    const mob = store.cell('notifications.mob');
+    const anchor = store.cell('notifications.navigation.anchor');
+    store.applyFrame(frame({ 'notifications.fire': { id: 'a', state: 'emergency' } }));
+    for (let i = 0; i < 1100; i++) store.cell(`notifications.foreign.${i}`);
+    store.applyFrame(frame({ 'notifications.fire': { id: 'b', state: 'normal' } }));
+    expect(store.notifications.get('notifications.fire')).toMatchObject({ id: 'a' });
+    expect(store.cell('notifications.mob')).toBe(mob);
+    expect(store.cell('notifications.navigation.anchor')).toBe(anchor);
   });
 
   it('applies ais targets from the frame', () => {

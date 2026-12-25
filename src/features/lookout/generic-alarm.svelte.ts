@@ -78,7 +78,7 @@ export class GenericAlarm {
   // next delta: a mute must silence the boat the moment it is tapped.
   #last: readonly ActiveNotification[] = [];
   // Path to the activation it last sounded at, the key that decides re-articulation. An activation
-  // only advances on a quiet-to-sounding transition, so a value greater than what a path last
+  // advances on a fresh raise or escalation, so a value greater than what a path last
   // sounded at means a genuinely new raise, and a path leaving the set can never trigger one.
   #soundedAt = new Map<string, number>();
   // Path to the activation muted on this device, the man-overboard idiom: keying the mute to the

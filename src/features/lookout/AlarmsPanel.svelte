@@ -153,7 +153,7 @@ const t = $derived(thresholds.value);
 const displayUnits = $derived(units.profile);
 const depthUnits = $derived(depthMode(units.profile));
 const alerts = $derived(notifications.list());
-let pendingActions = $state<Record<string, boolean>>({});
+const pendingActions = $state<Record<string, boolean>>({});
 const pendingCount = $derived(Object.keys(pendingActions).length);
 const bulkPending = $derived(Boolean(pendingActions.all));
 let confirmingReset = $state(false);
@@ -208,13 +208,29 @@ const serverShallowBound = $derived(shallow?.serverLimitMeters);
 const publishArm = new ConfirmArm();
 onDestroy(() => publishArm.disarm());
 
+const publishContext = $derived(
+  JSON.stringify([
+    shallow?.publish?.winningPath,
+    shallow?.publish?.effectiveLimitMeters,
+    depthUnits,
+    auth.writeBlocked,
+  ]),
+);
+let armedPublishContext: string | undefined;
+let armedToken: string | null | undefined;
+$effect(() => {
+  if (armedPublishContext !== publishContext || armedToken !== auth.token) publishArm.disarm();
+});
+
 function tapPublish(): void {
+  if (armedPublishContext !== publishContext || armedToken !== auth.token) publishArm.disarm();
+  armedPublishContext = publishContext;
+  armedToken = auth.token;
   if (publishArm.tap()) void shallow?.publish?.publish();
 }
 
 const PUBLISH_OUTCOME_NOTES: Record<ShallowPublishOutcome, string> = {
-  published:
-    "Published. The server's depth zone now arms every station; the note above names its bound.",
+  published: 'Signal K accepted the depth zone. Check the alarm settings on other stations.',
   unsupported:
     'This Signal K server did not accept the zone write. Set the depth zones by hand in the ' +
     "server admin UI's Data Browser meta editor (the Data Fiddler) or the server's defaults.",
@@ -718,9 +734,8 @@ const listHasActions = $derived(
     {#if shallow?.publish}
       {@const zonePublish = shallow.publish}
       <p class="muted-note">
-        Publish writes the limit in force to the server as a depth alarm zone, so every station and
-        app on the boat alarms on it. The published zone becomes the server's, and a server
-        administrator can edit or remove it; the setting above stays as this display's fallback when
+        Publish shares the current limit with stations that use the server's depth zones. A server
+        administrator can edit or remove it. The setting above stays as this display's fallback when
         no server zone exists.
       </p>
       <button
@@ -728,10 +743,13 @@ const listHasActions = $derived(
         class="btn btn-ghost publish"
         title="Write the current shallow limit to the server's depth zones"
         onclick={tapPublish}
-        disabled={auth.writeBlocked || zonePublish.busy || zonePublish.winningPath === undefined}
+        disabled={auth.writeBlocked ||
+          zonePublish.busy ||
+          zonePublish.winningPath === undefined ||
+          zonePublish.effectiveLimitMeters <= 0}
       >
         {publishArm.armed
-          ? `Alarm every station under ${formatLengthOr(zonePublish.effectiveLimitMeters, depthUnits)} ${lengthUnit(depthUnits)}?`
+          ? `Publish a depth alarm below ${formatLengthOr(zonePublish.effectiveLimitMeters, depthUnits)} ${lengthUnit(depthUnits)}?`
           : 'Publish to the boat'}
       </button>
       {#if zonePublish.busy}

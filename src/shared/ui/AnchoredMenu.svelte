@@ -98,8 +98,11 @@ async function handleFocusOut(event: FocusEvent): Promise<void> {
   onFocusOut?.(event);
   // Focus moving to the menu's own trigger is not leaving: a browser that focuses a button on
   // pointer-down would close the menu there, and the same tap's click would toggle it open again.
-  if (open && onFocusLeft && menuFocusLeft(event.relatedTarget, surfaceRef)) {
-    if (isOwnOpener(event.relatedTarget, surface)) return;
+  const next =
+    event.relatedTarget ??
+    (document.activeElement === document.body ? null : document.activeElement);
+  if (open && onFocusLeft && menuFocusLeft(next, surfaceRef)) {
+    if (next === backdrop || isOwnOpener(next, surface)) return;
     onFocusLeft();
   }
 }
@@ -112,12 +115,13 @@ function isOwnOpener(target: EventTarget | null, surface: Element | undefined): 
 
 let automaticStyle = $state('position: fixed; visibility: hidden;');
 const resolvedSurfaceStyle = $derived(
-  anchor ? `${surfaceStyle ?? ''}; ${automaticStyle}` : surfaceStyle,
+  anchor ? [surfaceStyle, automaticStyle].filter(Boolean).join('; ') : surfaceStyle,
 );
 
 $effect(() => {
   if (!open || !anchor) return;
   automaticStyle = 'position: fixed; visibility: hidden;';
+  const options = { placement: preferredPlacement, align: anchorAlign };
   let disposed = false;
   let positioned = false;
 
@@ -134,7 +138,7 @@ $effect(() => {
         width: document.documentElement.clientWidth,
         height: document.documentElement.clientHeight,
       },
-      { placement: preferredPlacement, align: anchorAlign },
+      options,
     );
     automaticStyle = `position: fixed; left: ${Math.round(result.left)}px; top: ${Math.round(result.top)}px; visibility: visible; --anchored-origin-y: ${result.opensBelow ? 'top' : 'bottom'};`;
     if (!positioned) {
@@ -208,7 +212,7 @@ $effect(() => {
 // must not assume that.
 $effect(() => {
   if (!open) return;
-  return registerDismiss(onClose);
+  return registerDismiss(() => onClose());
 });
 </script>
 
@@ -235,7 +239,7 @@ $effect(() => {
     class={surfaceClass ? `anchored-menu-surface ${surfaceClass}` : 'anchored-menu-surface'}
     {role}
     aria-label={ariaLabel}
-    aria-modal={focusTrap ? 'true' : undefined}
+    aria-modal={focusTrap && role === 'dialog' ? 'true' : undefined}
     style={resolvedSurfaceStyle}
     {id}
     bind:this={surfaceRef}

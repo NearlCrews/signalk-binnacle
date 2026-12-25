@@ -203,8 +203,8 @@ const CONTEXTS: Array<{ name: string; role: string }> = [
     </p>
     <p class="muted-note">
       Connections over plain HTTP are not encrypted, so credentials and boat data can be observed on
-      the local network. Enable HTTPS in Signal K to protect them; that also unlocks offline caching
-      in the browser.
+      the local network. Enable HTTPS in Signal K to protect them and allow the browser to reopen
+      Binnacle offline. Verify the chart coverage you need before leaving the network.
     </p>
     {#if writeBlocked}
       <WriteAccessNote

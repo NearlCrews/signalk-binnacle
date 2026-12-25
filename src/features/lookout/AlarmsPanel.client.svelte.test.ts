@@ -242,6 +242,30 @@ describe('AlarmsPanel off switches', () => {
 });
 
 describe('AlarmsPanel zone publish', () => {
+  it('disarms a publish when the winning depth path changes', () => {
+    const publish = vi.fn(async () => {});
+    const action = $state({
+      winningPath: 'environment.depth.belowKeel',
+      effectiveLimitMeters: 3,
+      busy: false,
+      outcome: 'idle' as const,
+      publish,
+    });
+    const panel = mountPanel({
+      shallow: {
+        monitorState: 'monitoring',
+        serverLimitMeters: undefined,
+        serverZonesActive: false,
+        publish: action,
+      },
+    });
+    panel.click('Publish to the boat');
+    action.winningPath = 'environment.depth.belowTransducer';
+    flushSync();
+    panel.click('Publish to the boat');
+    expect(publish).not.toHaveBeenCalled();
+  });
+
   it('arms on the first tap, names the boat-wide effect, and publishes on the second', () => {
     const publish = vi.fn(async () => {});
     const panel = mountPanel({
@@ -263,7 +287,7 @@ describe('AlarmsPanel zone publish', () => {
     expect(publish).not.toHaveBeenCalled();
 
     // The armed label names what the second tap commits the whole boat to.
-    panel.click('Alarm every station under 3.0 m?');
+    panel.click('Publish a depth alarm below 3.0 m?');
     expect(publish).toHaveBeenCalledOnce();
   });
 });

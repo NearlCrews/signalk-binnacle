@@ -47,6 +47,16 @@ describe('discoverAutopilots', () => {
     expect((await discoverAutopilots('', undefined)).availability).toBe('absent');
   });
 
+  it('treats unusable device paths and error envelopes as failed discovery', async () => {
+    for (const body of [
+      { '.': {}, '..': {} },
+      { message: 'Broken', state: 'FAILED', statusCode: 500 },
+    ]) {
+      stubFetch({ ok: true, body });
+      expect((await discoverAutopilots('', undefined)).availability).toBe('unreachable');
+    }
+  });
+
   it('separates an auth refusal from absence', async () => {
     stubFetch({ ok: false, status: 403 });
     expect((await discoverAutopilots('', undefined)).availability).toBe('auth-required');
@@ -130,6 +140,13 @@ describe('fetchAutopilotInfo', () => {
   it('rejects an out-of-range target: the server clamps writes to the same closed range', async () => {
     stubFetch({ ok: true, body: { target: 100, engaged: false } });
     expect((await fetchAutopilotInfo('', undefined, 'p'))?.target).toBeNull();
+  });
+
+  it('rejects targets below negative pi and removes duplicate mode keys', async () => {
+    stubFetch({ ok: true, body: { target: -4, options: { modes: ['wind', 'wind ', 'gps'] } } });
+    const info = await fetchAutopilotInfo('', undefined, 'p');
+    expect(info?.target).toBeNull();
+    expect(info?.options.modes).toEqual(['wind', 'gps']);
   });
 
   it('resolves undefined on the no-provider error envelope and on transport failure', async () => {

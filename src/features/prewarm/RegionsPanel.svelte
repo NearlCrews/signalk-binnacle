@@ -20,6 +20,7 @@ import {
   Disclosure,
   LayerToggle,
   registerDismiss,
+  restoreFocusAfterCancel,
   SlideOver,
   TextField,
   UnitField,
@@ -234,7 +235,11 @@ const clearScrollCache = () => controller.clearScrollCache();
 const loadStats = () => controller.loadStats();
 const prepareDownload = () => controller.prepareDownload();
 const saveRegion = () => controller.saveRegion();
-const cancelNamePrep = () => controller.cancelNamePrep();
+let reviewTrigger = $state<HTMLButtonElement>();
+function cancelNamePrep(): void {
+  controller.cancelNamePrep();
+  void restoreFocusAfterCancel(() => reviewTrigger);
+}
 const redownloadRegion = (id: string) => controller.redownloadRegion(id);
 const toggleSource = (id: string, enabled: boolean) => controller.toggleSource(id, enabled);
 const startDrawing = () => controller.startDrawing();
@@ -618,13 +623,20 @@ function chartLabel(id: string): string {
             <button
               type="button"
               class="btn btn-primary"
-              disabled={submitting || !adminAccess}
+              disabled={submitting || !gate}
               onclick={() => void saveRegion()}
             >
               <Download size={16} aria-hidden="true" />
               Start download
             </button>
-            <button type="button" class="btn btn-ghost" onclick={cancelNamePrep}>Cancel</button>
+            <button
+              type="button"
+              class="btn btn-ghost"
+              disabled={submitting}
+              onclick={cancelNamePrep}
+            >
+              Cancel
+            </button>
           </div>
         {:else}
           <div class="panel-controls">
@@ -632,41 +644,42 @@ function chartLabel(id: string): string {
               type="button"
               class="btn btn-primary"
               disabled={!gate || submitting}
+              bind:this={reviewTrigger}
               onclick={() => void prepareDownload()}
             >
               <Download size={16} aria-hidden="true" />
               Review download
             </button>
           </div>
-          {#if gateReason === 'choose-charts'}
-            <p class="muted-note sev-warning" role="status">
-              Choose at least one chart for this area.
-            </p>
-          {:else if gateReason === 'insufficient-space'}
-            <p class="alert-note" role="alert">
-              This download is larger than the available saved-area storage. Choose less detail,
-              draw a smaller area, or free storage.
-            </p>
-            <button
-              type="button"
-              class="btn btn-ghost"
-              onclick={() => controller.showSubView('storage')}
-            >
-              Open storage
-            </button>
-          {:else if gateReason === 'storage-loading'}
-            <p class="muted-note" role="status">Waiting for storage information.</p>
-          {:else if gateReason === 'estimate-error'}
-            <p class="alert-note" role="alert">{estimateError}</p>
-            <button type="button" class="btn btn-ghost" onclick={() => void loadStats()}>
-              <RefreshCw size={16} aria-hidden="true" />
-              Check again
-            </button>
-          {:else if gateReason === 'administrator-access'}
-            <p class="muted-note" role="status">
-              Signal K administrator access is required to download.
-            </p>
-          {/if}
+        {/if}
+        {#if gateReason === 'choose-charts'}
+          <p class="muted-note sev-warning" role="status">
+            Choose at least one chart for this area.
+          </p>
+        {:else if gateReason === 'insufficient-space'}
+          <p class="alert-note" role="alert">
+            This download is larger than the available saved-area storage. Choose less detail, draw
+            a smaller area, or free storage.
+          </p>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            onclick={() => controller.showSubView('storage')}
+          >
+            Open storage
+          </button>
+        {:else if gateReason === 'storage-loading'}
+          <p class="muted-note" role="status">Waiting for storage information.</p>
+        {:else if gateReason === 'estimate-error'}
+          <p class="alert-note" role="alert">{estimateError}</p>
+          <button type="button" class="btn btn-ghost" onclick={() => void loadStats()}>
+            <RefreshCw size={16} aria-hidden="true" />
+            Check again
+          </button>
+        {:else if gateReason === 'administrator-access'}
+          <p class="muted-note" role="status">
+            Signal K administrator access is required to download.
+          </p>
         {/if}
         <p class="muted-note">Once complete, this area remains available without internet.</p>
       {:else}

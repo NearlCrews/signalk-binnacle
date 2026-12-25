@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { discoverStreamUrl, isInsecureTransportOrigin } from './origin';
+import { discoverStreamUrl, isInsecureTransportOrigin, streamUrl } from './origin';
 
 describe('isInsecureTransportOrigin', () => {
   it('warns for non-loopback HTTP origins', () => {
@@ -56,6 +56,25 @@ describe('discoverStreamUrl', () => {
       discoveryFetch(advertised('ws://boat.example/signalk/v1/stream')),
     );
     expect(url).toBe('wss://boat.example/signalk/v1/stream');
+  });
+
+  it('keeps grants on the issuing origin and allows alternate streams for anonymous clients', () => {
+    vi.stubGlobal('location', new URL('https://helm.local'));
+    for (const other of ['wss://helm.local:3443/live', 'wss://helm.local.example/live']) {
+      expect(streamUrl(undefined, other)).toBe(other);
+      expect(streamUrl('secret', other)).toBe('wss://helm.local/signalk/v1/stream?token=secret');
+    }
+  });
+
+  it('keeps proxy parameters but discards advertised credentials and subscription modes', async () => {
+    vi.stubGlobal('location', new URL('https://helm.local'));
+    const url = await discoverStreamUrl(
+      discoveryFetch(advertised('/live?token=old&subscribe=all&station=helm')),
+    );
+    expect(streamUrl('new', url)).toBe('wss://helm.local/live?station=helm&token=new');
+    for (const bad of ['/live#fragment', 'wss://user:pass@helm.local/live']) {
+      expect(await discoverStreamUrl(discoveryFetch(advertised(bad)))).toBeUndefined();
+    }
   });
 
   it('degrades to undefined on a missing endpoint, a bad scheme, or a failed fetch', async () => {

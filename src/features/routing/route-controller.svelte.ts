@@ -32,8 +32,7 @@ import {
   setDestination,
   setTargetArrivalTime,
 } from './course-client';
-import { parseGpxRoutesDetailed } from './gpx-import';
-import { downloadRouteGpx } from './route-gpx';
+import type { GpxParseResult } from './gpx-import';
 import {
   deleteRoute,
   fetchRoutes,
@@ -699,12 +698,7 @@ export function createRouteController(deps: RouteControllerDeps) {
     onToggleRouteShown(reversed.id, true);
   }
 
-  function onExportRouteGpx(id: string): void {
-    const route = routeStore.routeById(id);
-    if (route) downloadRouteGpx(route);
-  }
-
-  async function onImportRouteGpx(gpxText: string): Promise<void> {
+  async function onImportRouteGpx(parsedResult: GpxParseResult): Promise<void> {
     clearRouteError();
     if (
       blockedWrite(
@@ -713,7 +707,6 @@ export function createRouteController(deps: RouteControllerDeps) {
     ) {
       return;
     }
-    const parsedResult = parseGpxRoutesDetailed(gpxText);
     if (parsedResult.error) {
       const messages = {
         'file-too-large': 'That GPX file is too large. The limit is 5 MB.',
@@ -727,7 +720,7 @@ export function createRouteController(deps: RouteControllerDeps) {
     if (parsed.length === 0) {
       flagRouteError(
         parsedResult.sawTracks
-          ? 'That GPX file holds tracks, not routes. Binnacle imports routes only.'
+          ? 'That GPX file holds tracks. Open Tracks, then Server tracks and GPX import.'
           : 'No routes found in that GPX file.',
       );
       return;
@@ -735,9 +728,18 @@ export function createRouteController(deps: RouteControllerDeps) {
     invalidateRefresh();
     const saved: string[] = [];
     let refused = false;
+    const token = deps.getToken();
     for (const route of parsed) {
-      const outcome = await saveRoute(origin, deps.getToken(), route);
-      refused ||= outcome === 'access-denied';
+      const outcome = await saveRoute(origin, token, route);
+      if (deps.getToken() !== token) {
+        flagRouteError('Access changed during import. Review saved routes before trying again.');
+        await refreshRoutes();
+        return;
+      }
+      if (outcome === 'access-denied') {
+        refused = true;
+        break;
+      }
       if (outcome === 'ok') {
         saved.push(route.id);
         routeStore.upsertRoute(route);
@@ -827,7 +829,6 @@ export function createRouteController(deps: RouteControllerDeps) {
     onTrackHome: withBusy(onTrackHome),
     onRenameRoute: withBusy(onRenameRoute, false),
     onReverseRoute: withBusy(onReverseRoute),
-    onExportRouteGpx,
     onImportRouteGpx: withBusy(onImportRouteGpx),
     onGoToHere: withBusy(onGoToHere),
     onGoToWaypoint: withBusy(onGoToWaypoint),

@@ -43,11 +43,13 @@ describe('StorageView auto-clear field', () => {
   });
   // The controller drops a TTL commit without administrator access, so the field must look
   // blocked like the Clear button beside it rather than silently reverting the entry.
+  const loaded = { stats: { rows: 0, bytes: 0, cap: 1000, ttlDays: 14, perSourceAvgBytes: {} } };
   it('disables the field without administrator access', () => {
-    expect(autoClearInput(body(false))).toContain('disabled');
+    expect(autoClearInput(body(false, loaded))).toContain('disabled');
   });
 
-  it('keeps the field editable with administrator access', () => {
-    expect(autoClearInput(body(true))).not.toContain('disabled');
+  it('enables administrator edits only after loading the storage policy', () => {
+    expect(autoClearInput(body(true))).toContain('disabled');
+    expect(autoClearInput(body(true, loaded))).not.toContain('disabled');
   });
 });

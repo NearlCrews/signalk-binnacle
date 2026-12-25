@@ -27,7 +27,9 @@ export class SkConnection {
     // reconnect cannot leak the old socket or let a queued reconnect fire a duplicate connect.
     // The old socket's onclose is gated on still being the current #ws, so it stays quiet.
     if (this.#reconnectTimer) clearTimeout(this.#reconnectTimer);
-    this.#ws?.close();
+    const previous = this.#ws;
+    this.#ws = undefined;
+    previous?.close();
     this.#emit('connecting');
     const ws = new WebSocket(appendQuery(this.#url, 'subscribe', 'none'));
     this.#ws = ws;

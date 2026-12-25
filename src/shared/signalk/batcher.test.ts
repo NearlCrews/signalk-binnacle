@@ -36,6 +36,22 @@ describe('FrameBatcher', () => {
     expect(flushes[0].get('navigation.speedOverGround')).toBe(3.3);
   });
 
+  it('keeps different ids sharing a notification path in wire order in one tick', () => {
+    const batcher = new FrameBatcher();
+    const path = 'notifications.mob';
+    const values: unknown[] = [];
+    batcher.onFlush = (self) => values.push(self.get(path));
+    const alarms = [
+      { id: 'a', state: 'emergency' },
+      { id: 'b', state: 'emergency' },
+      { id: 'b', state: 'normal' },
+      { id: 'a', state: 'normal' },
+    ];
+    for (const value of alarms) batcher.put(path, value);
+    vi.runAllTimers();
+    expect(values).toEqual(alarms);
+  });
+
   it('schedules a new flush after the previous one drains', () => {
     const batcher = new FrameBatcher();
     const flushes: Map<string, Value>[] = [];
@@ -150,6 +166,20 @@ describe('FrameBatcher', () => {
     vi.runAllTimers();
     expect(selfSize).toBe(0);
     expect(stales?.get('navigation.speedOverGround')).toEqual({ sourceRef: 'gps0' });
+  });
+
+  it('keeps simultaneous timeouts for different sensors when another sensor keeps reporting', () => {
+    const batcher = new FrameBatcher();
+    const sources: Array<string | undefined> = [];
+    const path = 'navigation.position';
+    batcher.onFlush = (_self, _ais, _epoch, _sources, _epochs, _aisEpochs, stales) => {
+      sources.push(stales?.get(path)?.sourceRef);
+    };
+    batcher.putStale(path, { sourceRef: 'gps0' });
+    batcher.putStale(path, { sourceRef: 'gps1' });
+    batcher.put(path, { latitude: 1, longitude: 2 }, { ref: 'gps2' });
+    vi.runAllTimers();
+    expect(sources).toEqual(['gps0', 'gps1']);
   });
 
   it('omits the stales map entirely on an ordinary flush', () => {

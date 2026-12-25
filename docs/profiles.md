@@ -131,6 +131,10 @@ profiles. The selection order is:
 3. starter profiles on a completely empty account; or
 4. a new **Current setup** capture when profiles exist but no default is available.
 
+If the library is full and no active or default profile exists, the display keeps its live settings.
+Choose a profile or free a slot and save the current setup to resume autosave. Edits made while
+Binnacle loads profiles take priority over the corresponding downloaded settings.
+
 If a later sync changes the profile currently in use, Binnacle updates the saved profile record but
 does not immediately alter the live chart. The last-applied setup is stored separately on that
 browser, so a reload does not silently accept or revert the update. The Profiles panel offers **Apply
@@ -167,9 +171,10 @@ browser signs in and syncs again. Profiles and edits that have not synced are pe
 local erasure. Profile persistence is suspended before erasure so a queued autosave or in-flight
 server acknowledgement cannot recreate the cleared browser record.
 
-Both actions require confirmation. Erasure can be blocked while safety-critical or unsaved work is
-active, including another Binnacle tab when the browser supports the coordination check. A partial
-failure names the storage that could not be cleared; it is not reported as a complete erase. Data and
+Both actions require confirmation and can reload every open Binnacle tab. The safety check can
+block either action while safety-critical or unsaved work is active. It also checks other Binnacle
+tabs when the browser supports coordination. A partial failure names the storage that could not be
+cleared. Data and
 sign-in state owned by other Signal K webapps are outside Binnacle's erase inventory.
 
 These actions are not a network privacy switch. External chart, weather, and tide requests can

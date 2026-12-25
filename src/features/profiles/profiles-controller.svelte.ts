@@ -6,7 +6,7 @@ import type {
   ProfileSettings,
   ProfileStore,
 } from '$entities/profile';
-import { PORTABLE_PROFILE_SETTING_KEYS } from '$entities/profile';
+import { MAX_PROFILES, PORTABLE_PROFILE_SETTING_KEYS } from '$entities/profile';
 import { sameJsonValue } from '$shared/lib';
 import type { ProfileBindings } from './profile-bindings';
 import { seedStarterProfiles } from './starter-profiles';
@@ -34,7 +34,7 @@ export function createProfilesController(deps: ProfilesControllerDeps) {
   let pendingAutosave: PendingAutosave | undefined;
   let lastObserved: ProfileSettings | undefined;
   let applyGeneration = 0;
-  let preInitializationChanged = false;
+  let startupBaseline: ProfileSettings | undefined;
   let suspended = false;
   let provisionalProfileId: string | undefined;
   let provisionalChanged = false;
@@ -92,15 +92,7 @@ export function createProfilesController(deps: ProfilesControllerDeps) {
     deps.bindings.track();
     const current = capture();
     if (!initialized) {
-      if (
-        lastObserved &&
-        PORTABLE_PROFILE_SETTING_KEYS.some(
-          (key) => !sameJsonValue(lastObserved?.[key], current[key]),
-        )
-      ) {
-        preInitializationChanged = true;
-      }
-      lastObserved = current;
+      startupBaseline ??= current;
       return;
     }
     if (applying || suspended) {
@@ -121,19 +113,22 @@ export function createProfilesController(deps: ProfilesControllerDeps) {
     }
   }
 
-  function selectStartupProfile(provisional = false): Profile {
+  // With a full library and no selection, leave the live display alone until the
+  // navigator chooses a profile or frees a slot to save the current settings.
+  function captureCurrentSetup(): Profile | undefined {
+    if (deps.store.profiles.length >= MAX_PROFILES) return undefined;
+    return deps.store.save('Current setup', capture());
+  }
+
+  function selectStartupProfile(provisional = false): Profile | undefined {
     let profile = deps.store.active;
     if (!profile && deps.store.defaultId) profile = deps.store.profileById(deps.store.defaultId);
     if (profile) return profile;
-    if (deps.store.profiles.length === 0) {
-      if (preInitializationChanged || provisional) {
-        profile = deps.store.save('Current setup', capture());
-      } else {
-        seedStarterProfiles(deps.store, capture());
-        profile = deps.store.profiles[0];
-      }
+    if (!provisional && deps.store.profiles.length === 0) {
+      seedStarterProfiles(deps.store, capture());
+      profile = deps.store.profiles[0];
     }
-    return profile ?? deps.store.save('Current setup', capture());
+    return profile ?? captureCurrentSetup();
   }
 
   function preserveLocalDrift(): void {
@@ -152,18 +147,32 @@ export function createProfilesController(deps: ProfilesControllerDeps) {
     if (initializing) return initializing;
     initializing = (async () => {
       try {
+        startupBaseline ??= capture();
         preserveLocalDrift();
         const syncResult = server ? await deps.store.syncWithServer(server) : undefined;
         if (!server) deps.store.setLocalOnly();
         const provisionalStartup = provisional || syncResult?.ok === false;
-        const profile = selectStartupProfile(provisionalStartup);
+        // Merge only the fields edited while the server was loading. All other settings
+        // still come from the selected profile, including any remote changes.
+        const live = capture();
+        const edited = PORTABLE_PROFILE_SETTING_KEYS.filter(
+          (key) => !sameJsonValue(startupBaseline?.[key], live[key]),
+        );
+        startupBaseline = undefined;
+        const profile = selectStartupProfile(provisionalStartup || edited.length > 0);
+        if (!profile) {
+          lastObserved = live;
+          initialized = true;
+          return;
+        }
+        if (edited.length) deps.store.updateFields(profile.id, live, edited);
         if (
           provisionalStartup &&
           deps.store.profiles.length === 1 &&
           profile.name === 'Current setup'
         ) {
           provisionalProfileId = profile.id;
-          provisionalChanged = preInitializationChanged;
+          provisionalChanged = edited.length > 0;
           provisionalBaseline = { name: profile.name, settings: capture() };
         }
         if (deps.store.activeId === profile.id && deps.store.remoteUpdateAvailable) {
@@ -171,7 +180,7 @@ export function createProfilesController(deps: ProfilesControllerDeps) {
           // persisted stores in place until the navigator resolves the remote-update prompt.
           lastObserved = capture();
         } else {
-          applySettings(profile.settings);
+          applySettings(deps.store.profileById(profile.id)?.settings ?? profile.settings);
           deps.store.setActive(profile.id);
         }
         initialized = true;
@@ -196,24 +205,31 @@ export function createProfilesController(deps: ProfilesControllerDeps) {
       try {
         flushAutosave();
         const activeBefore = deps.store.activeId;
-        const provisional = deps.store.profileById(provisionalProfileId);
-        const provisionalUntouched =
-          provisionalProfileId !== undefined &&
-          deps.store.activeId === provisionalProfileId &&
-          provisionalBaseline !== undefined &&
-          !provisionalChanged &&
-          provisional?.name === provisionalBaseline.name &&
-          sameJsonValue(provisional.settings, provisionalBaseline.settings);
-        const discardProvisional =
-          provisionalUntouched && provisionalProfileId ? [provisionalProfileId] : undefined;
+        // Check just before merging. The user can rename, edit, or switch the fallback
+        // during the request, including before the debounced edit reaches the store.
+        let discardProvisional = false;
         const result = await deps.store.syncWithServer(server, {
-          discardUnsyncedProfileIds: discardProvisional,
+          discardUnsyncedProfileIds() {
+            const id = provisionalProfileId;
+            if (!id || deps.store.activeId !== id || !provisionalBaseline || provisionalChanged)
+              return [];
+            const provisional = deps.store.profileById(id);
+            if (
+              provisional?.name !== provisionalBaseline.name ||
+              !sameJsonValue(provisional.settings, provisionalBaseline.settings) ||
+              !sameJsonValue(capture(), provisionalBaseline.settings)
+            )
+              return [];
+            discardProvisional = true;
+            return [id];
+          },
         });
         if (result.ok && discardProvisional) {
           provisionalProfileId = undefined;
           provisionalChanged = false;
           provisionalBaseline = undefined;
           const profile = selectStartupProfile();
+          if (!profile) return;
           applySettings(profile.settings);
           deps.store.setActive(profile.id);
           return;
@@ -223,8 +239,8 @@ export function createProfilesController(deps: ProfilesControllerDeps) {
           provisionalBaseline = undefined;
         }
         if (activeBefore && !deps.store.activeId) {
-          const replacement = deps.store.save('Current setup', capture());
-          deps.store.setActive(replacement.id);
+          const replacement = captureCurrentSetup();
+          if (replacement) deps.store.setActive(replacement.id);
         }
       } finally {
         syncing = undefined;

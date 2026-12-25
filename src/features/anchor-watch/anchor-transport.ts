@@ -16,14 +16,14 @@ import {
 // The server-side anchor action chain, resolved once per connection: the standard Anchor API when
 // the features endpoint advertises it, otherwise the anchoralarm plugin, whose presence is still
 // detected by the drop attempt itself (a false from drop means degrade to the client-side watch,
-// unchanged). Every method keeps the boolean degrade contract of the underlying clients.
+// unchanged). A partial drop keeps the server watch and flags the missing radius.
 
 type AnchorTransportKind = 'standard' | 'plugin' | 'none';
 
 export interface AnchorTransport {
   kind: AnchorTransportKind;
   // The standard API takes its position from the server's own fix; the plugin path is given one.
-  drop(radiusMeters: number, fix: AnchorDropFix): Promise<boolean>;
+  drop(radiusMeters: number, fix: AnchorDropFix): Promise<boolean | 'radius-failed'>;
   raise(): Promise<boolean>;
   setRadius(radiusMeters: number): Promise<boolean>;
   setPosition(position: LatLon): Promise<boolean>;
@@ -65,12 +65,14 @@ export function resolveAnchorTransport(
   return {
     kind: 'standard',
     async drop(radiusMeters) {
-      if (!(await dropAnchorViaApi(base, getToken()))) return false;
+      const token = getToken();
+      if (!(await dropAnchorViaApi(base, token))) return false;
       // The proposal's drop takes no body, so the watch radius is a second POST. Its failure does
       // not fail the drop: the server watch is already active, and a false here would start a
       // duplicate client watch under it; the navigator can re-set the radius from the panel.
-      await setRadiusViaApi(base, getToken(), radiusMeters);
-      return true;
+      return token === getToken() && (await setRadiusViaApi(base, token, radiusMeters))
+        ? true
+        : 'radius-failed';
     },
     raise: () => raiseAnchorViaApi(base, getToken()),
     setRadius: (radiusMeters) => setRadiusViaApi(base, getToken(), radiusMeters),

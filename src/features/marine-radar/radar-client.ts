@@ -7,7 +7,7 @@ import {
   sameJsonValue,
   withTimeout,
 } from '$shared/lib';
-import { appendToken, authInit, sendJson } from '$shared/signalk';
+import { appendToken, authInit, cleanResourceId, sendJson } from '$shared/signalk';
 import {
   isSafeRadarGeometry,
   MAX_RADAR_CONTROLS,
@@ -77,12 +77,8 @@ export function normalizeControlDefinitions(controls: ControlDefinition[]): Cont
 }
 
 function safeStringId(value: unknown): string | undefined {
-  return typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= MAX_RADAR_ID_LENGTH &&
-    !hasControlCharacters(value)
-    ? value
-    : undefined;
+  const id = cleanResourceId(value);
+  return id && id.length <= MAX_RADAR_ID_LENGTH ? id : undefined;
 }
 
 function safeControlId(value: unknown): string | undefined {
@@ -178,17 +174,17 @@ function parseLegend(raw: unknown): LegendEntry[] | undefined {
   const out: LegendEntry[] = [];
   for (const e of raw) {
     if (
-      isRecord(e) &&
-      typeof e.color === 'string' &&
-      /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(e.color)
-    ) {
-      out.push({
-        color: e.color,
-        label: boundedText(e.label) ?? '',
-        minValue: isFiniteNumber(e.minValue) ? e.minValue : undefined,
-        maxValue: isFiniteNumber(e.maxValue) ? e.maxValue : undefined,
-      });
-    }
+      !isRecord(e) ||
+      typeof e.color !== 'string' ||
+      !/^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(e.color)
+    )
+      return undefined; // Dropping a slot would shift all following sample colors.
+    out.push({
+      color: e.color,
+      label: boundedText(e.label) ?? '',
+      minValue: isFiniteNumber(e.minValue) ? e.minValue : undefined,
+      maxValue: isFiniteNumber(e.maxValue) ? e.maxValue : undefined,
+    });
   }
   return out.length > 0 ? out : undefined;
 }
@@ -289,11 +285,6 @@ function parseEnumValues(descriptions: unknown, validValues: unknown): ControlDe
   return values.length > 0 ? values : undefined;
 }
 
-// The control types Binnacle renders with its slider, select, and toggle widgets. The radar API also
-// defines string, button, sector, zone, rect, and compound controls; each needs a dedicated widget, so
-// they are skipped rather than mis-rendered as a plain slider. The everyday power, gain, sea, rain,
-// range, and mode controls are number, enum, or boolean, so the panel still shows what a helmsman
-// reaches for. The set is shared by both capability dialects (mayara `dataType`, server-api `type`).
 // The modes for a control that reports an automatic mode: it can be set to auto or driven manually.
 const AUTO_MANUAL_MODES: Array<'auto' | 'manual'> = ['auto', 'manual'];
 
@@ -374,7 +365,6 @@ function toControlDefinitionV5(raw: unknown): ControlDefinition | undefined {
   const modes = Array.isArray(raw.modes)
     ? raw.modes.filter((m): m is 'auto' | 'manual' => m === 'auto' || m === 'manual')
     : undefined;
-  // The RENDERABLE guard above leaves only number, enum, or boolean, all members of the type union.
   const type = raw.type as ControlDefinition['type'];
   return {
     id,
@@ -398,6 +388,8 @@ export interface RadarDiscovery {
   radars: RadarInfo[];
   availability: RadarAvailability;
   detail?: string;
+  // Radar API 3.4 can list a radar even when its separate geometry request fails.
+  unreachableIds?: string[];
 }
 
 // Discover the radars the Signal K server exposes. Returns no radars for a stock server with no provider
@@ -473,6 +465,7 @@ async function hydrateLeanRadars(
   entries: unknown[],
 ): Promise<RadarDiscovery> {
   const failures: RadarReadFailure[] = [];
+  const unreachableIds: string[] = [];
   const radars = await Promise.all(
     entries.map(async (raw) => {
       if (!isRecord(raw)) return undefined;
@@ -483,12 +476,15 @@ async function hydrateLeanRadars(
         readRadarDocument(`${base}/capabilities`, token, 'Radar capabilities'),
         readRadarDocument(`${base}/controls`, token, 'Radar controls'),
       ]);
-      if (manifest.failure) failures.push(manifest.failure);
+      if (manifest.failure) {
+        failures.push(manifest.failure);
+        if (manifest.failure.availability === 'unreachable') unreachableIds.push(id);
+      }
       if (snapshot.failure) failures.push(snapshot.failure);
       const caps = parseCapabilities(manifest.body);
       const controls = controlsFromDocument(snapshot.body);
       if (!caps?.spokesPerRevolution || !caps.maxSpokeLength) return undefined;
-      const power = controls?.power?.value;
+      const power = controls?.power?.value ?? controls?.status?.value;
       const range = controls?.range?.value;
       return toRadarInfo({
         ...raw,
@@ -506,6 +502,7 @@ async function hydrateLeanRadars(
   const failure = failures.find((f) => f.availability === 'auth-required') ?? failures[0];
   return {
     radars: accepted,
+    unreachableIds,
     availability:
       accepted.length > 0
         ? 'available'
@@ -609,10 +606,8 @@ function parseCapabilities(body: unknown): RadarCapabilities | undefined {
 }
 
 // Fallback control definitions built from the controls a radar reported at discovery, for a provider
-// that does not serve /capabilities (fetchCapabilities then returns undefined). The real dataType and
-// range are unknown, so each becomes a plain numeric slider (the slider uses its 0..100 default), with
-// an Auto toggle when the reported control carried an auto flag. The panel then shows the controls the
-// radar reports rather than nothing.
+// that does not serve /capabilities. Show the reported types as read-only until the provider
+// supplies their constraints and write permissions.
 export function capabilitiesFromControls(radar: RadarInfo): ControlDefinition[] {
   const out: ControlDefinition[] = [];
   for (const [id, entry] of Object.entries(radar.controls)) {

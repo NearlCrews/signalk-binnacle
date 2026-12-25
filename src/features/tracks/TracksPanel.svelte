@@ -50,7 +50,12 @@ import {
   DEBRIEF_MIN_DURATION_SECONDS,
   debriefReady,
 } from './debrief';
-import type { TrackLoadState, TracksProvisioning } from './track-controller.svelte';
+import ProviderTracks from './ProviderTracks.svelte';
+import type {
+  createTrackController,
+  TrackLoadState,
+  TracksProvisioning,
+} from './track-controller.svelte';
 import type { SavedTrack } from './tracks-client';
 
 interface Props {
@@ -71,6 +76,7 @@ interface Props {
   // Whether the server has a tracks resource provider at all, which is why a save can fail on a
   // server that is otherwise reachable and authorized.
   provisioning: TracksProvisioning;
+  providerTracks?: ReturnType<typeof createTrackController>['providerTracks'];
   busy: boolean;
   routeBusy: boolean;
   persistenceDegraded: boolean;
@@ -106,6 +112,7 @@ const {
   shown,
   loadState,
   provisioning,
+  providerTracks,
   busy,
   routeBusy,
   persistenceDegraded,
@@ -222,6 +229,8 @@ function savedEmptyMessage(state: TrackLoadState, missingStorage: boolean): Save
 
 const savedEmptyText = $derived(savedEmptyMessage(loadState, storageMissing));
 
+let serverExpanded = $state(false);
+
 // Naming a save happens inline through NameEntry rather than a native prompt; one state drives both
 // the Save and the Save-as-route flows, so only one name form is open at a time.
 let naming = $state<'track' | 'route' | null>(null);
@@ -235,7 +244,12 @@ function cancelName(): void {
 // navigator typed the moment a save failed, which is exactly when it is worth keeping: the failure
 // itself is reported on the app-wide toast, so there would be nothing left to retry from.
 async function confirmName(value: string): Promise<boolean> {
-  if (savingName) return false;
+  if (
+    savingName ||
+    writesDisabled ||
+    (naming === 'track' ? storageMissing || !canSaveTrack : routeActionsDisabled)
+  )
+    return false;
   const target = naming;
   if (!target) return false;
   const trimmed = resolveSaveName(value, target === 'route' ? 'Route' : 'Track');
@@ -268,6 +282,17 @@ function confirmClear(): void {
 // single tap where a mis-tap on a rolling deck would lose a saved track.
 const armedDelete = new ArmedRow((id) => onDelete(id));
 
+$effect(() => {
+  void providerTracks?.session;
+  armedDelete.cancel();
+});
+
+$effect(() => {
+  if (writesDisabled) armedDelete.cancel();
+  if (busy || !hasTrack) confirmingClear = false;
+  if (routeActionsDisabled) confirmingRetrace = false;
+});
+
 function cancelDelete(id: string): void {
   armedDelete.cancel();
   void restoreFocusAfterCancel(() => {
@@ -288,7 +313,7 @@ function setColorMode(mode: TrackSettings['colorMode']): void {
 <SlideOver title="Tracks" closeLabel="Close tracks panel" bodyFlex {onClose} {onBack} {minimize}>
   {#if auth.writeBlocked}
     <WriteAccessNote
-      message="This display has read-only access, so tracks cannot be saved or deleted. Request read and write access; the boat's Signal K admin approves it."
+      message="This display has read-only access. Request read and write access to save, import, or delete tracks."
       requesting={auth.upgrading}
       onRequest={() => void auth.requestWriteAccess()}
       outcome={auth.upgradeOutcome}
@@ -298,7 +323,7 @@ function setColorMode(mode: TrackSettings['colorMode']): void {
     <LoadNote
       state="error"
       message={resourcesProviderNote(
-        'This Signal K server has no track storage, so tracks cannot be saved to it.',
+        'This Signal K server has no track storage for Saved tracks. Enable the tracks resource to use Save.',
         'add tracks under Resources (custom)',
       )}
       {onRetry}
@@ -371,7 +396,7 @@ function setColorMode(mode: TrackSettings['colorMode']): void {
       onCancel={cancelName}
     />
   {/if}
-  {#if confirmingClear}
+  {#if confirmingClear && !busy}
     <InlineConfirm
       question="Discard the current track? This cannot be undone."
       confirmLabel="Discard"
@@ -438,7 +463,7 @@ function setColorMode(mode: TrackSettings['colorMode']): void {
       onCancel={cancelName}
     />
   {/if}
-  {#if confirmingRetrace}
+  {#if confirmingRetrace && !routeActionsDisabled}
     <InlineConfirm
       question="Start navigation back along the latest continuous track segment? Check the route before relying on it."
       confirmLabel="Start retrace"
@@ -549,6 +574,16 @@ function setColorMode(mode: TrackSettings['colorMode']): void {
     {/if}
   </Disclosure>
 
+  {#if providerTracks}
+    <Disclosure label="Server tracks and GPX import" bind:expanded={serverExpanded}>
+      {#if serverExpanded}
+        {#key providerTracks.session}
+          <ProviderTracks services={providerTracks} {auth} {busy} />
+        {/key}
+      {/if}
+    </Disclosure>
+  {/if}
+
   <!-- The storage note above already explains a failed read on a server without track storage. -->
   {#if loadState === 'error' && !storageMissing}
     <LoadNote
@@ -572,6 +607,9 @@ function setColorMode(mode: TrackSettings['colorMode']): void {
       <div class="card-head">
         <span class="name" title={track.name}>{track.name}</span>
       </div>
+      {#if track.imported}
+        <p class="muted-note">Imported</p>
+      {/if}
       <dl class="card-stats">
         <div>
           <dt class="caps-label">Distance</dt>
@@ -588,7 +626,7 @@ function setColorMode(mode: TrackSettings['colorMode']): void {
           </div>
         {/if}
       </dl>
-      {#if armedDelete.isArmed(track.id)}
+      {#if armedDelete.isArmed(track.id) && !writesDisabled}
         <InlineConfirm
           question="Delete this track?"
           onConfirm={() => armedDelete.confirm(track.id)}

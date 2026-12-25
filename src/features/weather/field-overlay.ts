@@ -15,7 +15,7 @@ import type { FieldBitmap } from './field-rgba';
 import { gridTimeGate } from './grid-time-gate';
 import { becameVisible } from './overlay-visibility';
 
-type Quad = [[number, number], [number, number], [number, number], [number, number]];
+type Quad = FieldBitmap['coordinates'];
 export type CanvasFactory = () => HTMLCanvasElement;
 
 export interface FieldOverlay extends OverlayModule {
@@ -99,7 +99,7 @@ export function createFieldOverlay(
     refreshRequest = requestAnimationFrame(step);
   }
 
-  function redraw(): void {
+  function redraw(): Quad | undefined {
     const grid = store.grid;
     const field = grid ? fieldRgba(grid, store.bracket, theme) : undefined;
     const context = canvas.getContext('2d');
@@ -117,21 +117,7 @@ export function createFieldOverlay(
     const image = context.createImageData(field.width, field.height);
     image.data.set(field.data);
     context.putImageData(image, 0, 0);
-  }
-
-  function fieldCoords(): Quad | undefined {
-    const grid = store.grid;
-    if (!grid || grid.lons.length === 0 || grid.lats.length === 0) return undefined;
-    const w = grid.lons[0];
-    const e = grid.lons[grid.lons.length - 1];
-    const s = grid.lats[0];
-    const n = grid.lats[grid.lats.length - 1];
-    return [
-      [w, n],
-      [e, n],
-      [e, s],
-      [w, s],
-    ];
+    return field.coordinates;
   }
 
   return {
@@ -177,8 +163,7 @@ export function createFieldOverlay(
       // separately so a theme swap alone (unchanged grid and time) still forces a recolored redraw.
       if (!gate.changed() && theme === lastTheme) return;
       lastTheme = theme;
-      redraw();
-      const coords = fieldCoords();
+      const coords = redraw();
       const source = ctx.map.getSource(sourceId) as { setCoordinates(c: Quad): void } | undefined;
       if (coords) source?.setCoordinates(coords);
       // The source is not animated, so MapLibre will not re-read the canvas on its own; force a single

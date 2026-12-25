@@ -53,6 +53,24 @@ const savedRegion: SavedRegionDto = {
 };
 
 describe('SavedRegionsView', () => {
+  it('counts skipped tiles toward progress without reporting them as saved', () => {
+    const html = body(savedRegion, false, {
+      regionStatus: {
+        [savedRegion.id]: {
+          total: 10,
+          done: 2,
+          skipped: 5,
+          bytes: 40,
+          errors: 0,
+          state: 'running',
+        },
+      },
+    });
+    expect(html).toContain('aria-valuenow="7"');
+    expect(html).toContain('70% complete');
+    expect(html).toContain('2 tiles saved, 5 empty tiles skipped');
+  });
+
   it('provides a local retry when the first area read fails', () => {
     const html = body(savedRegion, false, {
       regions: null,

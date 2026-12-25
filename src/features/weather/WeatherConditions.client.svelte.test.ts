@@ -133,6 +133,34 @@ describe('WeatherConditions recovery', () => {
     expect(blocks[1].nextElementSibling?.textContent).toContain('Wind');
   });
 
+  it('labels a model fallback as a forecast after an empty observation', async () => {
+    const now = Date.now();
+    const initial = point(false);
+    initial.obs = { date: new Date(now).toISOString(), wind: { speedTrue: 9 } };
+    initial.observationStatus = 'success';
+    const store = new WeatherStore();
+    store.setGrid(
+      {
+        lats: [0, 2],
+        lons: [1, 3],
+        times: [now],
+        windU: [[5, 5, 5, 5]],
+        windV: [[0, 0, 0, 0]],
+      },
+      now,
+    );
+    const test = setup(false, initial, store);
+    const label = () => test.target.querySelector('.cond-when')?.textContent;
+    await vi.waitFor(() => expect(label()).toContain('Observed'));
+    test.load.mockResolvedValue({ ...initial, obs: { date: new Date(now).toISOString() } });
+    test.state.token = 'approved';
+    flushSync();
+    await vi.waitFor(() => expect(label()).toContain('Forecast'));
+    expect(label()).toContain('Open-Meteo');
+    expect(test.target.querySelector('.now')?.textContent).toContain('Wind');
+    expect(test.target.querySelectorAll('.cond-when')).toHaveLength(1);
+  });
+
   it('paces periodic and focus refresh instead of refetching every clock tick', async () => {
     vi.useFakeTimers();
     const test = setup(false);

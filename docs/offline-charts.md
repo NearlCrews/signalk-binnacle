@@ -73,7 +73,7 @@ API responses or PMTiles range responses; PMTiles blocks use their dedicated Ind
 2. Choose **Use current chart view**, or draw a rectangle over the planned passage.
 3. Review the included charts and choose Overview, Coastal, or Harbor detail.
 4. Check the estimated download against available saved-area storage.
-5. Name the area and start the download.
+5. Choose **Review download**, check the area name, then select **Start download**.
 6. Wait for **Saved, works offline**, then verify coverage and the update date.
 
 The current-view option works without dragging. After setting an area, **Adjust area coordinates**
@@ -101,8 +101,8 @@ polling.
 
 Saved-area cards distinguish a completed download from **Storage full, some left out**, **Could not
 finish**, and **Out of date, download again**. Progress includes tile counts, bytes, skipped empty
-tiles, and errors. A failed list request is not an empty library; **Retry saved areas** reloads it
-without starting a download.
+tiles, and errors. Skipped tiles count toward completion. If the list fails to load, **Retry saved
+areas** reloads it without starting another download.
 
 Chart Locker can retain a saved definition after one of its chart sources is removed. Binnacle marks
 that source unavailable and preserves any already cached coverage. **Download again** stays disabled
@@ -196,7 +196,7 @@ certificate, including one the signalk-ssl plugin generates, is not trusted by d
 refuse to register a service worker from an origin whose certificate they do not trust even after
 the certificate warning is clicked through. The symptom is a page that loads normally while offline
 caching never activates: the Offline charts landing page shows a certificate notice, and the console
-logs an informational line saying offline caching is off because the browser does not trust the
+logs an informational line saying offline startup is unavailable because the browser does not trust the
 server certificate. The fix is environmental, not a Binnacle setting: obtain the certificate
 authority's root using the plugin's QR code or certificate download. Install it in the browser or
 operating system trust store, mark it trusted, then reload over HTTPS and check that offline caching

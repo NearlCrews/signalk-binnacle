@@ -4,6 +4,7 @@ import { RouteStore } from '$entities/route';
 import type { Toast } from '$shared/lib';
 import type { ResourceMutationResult } from '$shared/signalk';
 import * as courseClient from './course-client';
+import { parseGpxRoutesDetailed } from './gpx-import';
 import { createRouteController } from './route-controller.svelte';
 import * as routesClient from './routes-client';
 
@@ -407,7 +408,9 @@ describe('createRouteController', () => {
     echoStoreOnRefresh(routeStore);
 
     await controller.onImportRouteGpx(
-      `<gpx>${gpxRoute('First', 42, -83)}${gpxRoute('Second', 50, -70)}</gpx>`,
+      parseGpxRoutesDetailed(
+        `<gpx>${gpxRoute('First', 42, -83)}${gpxRoute('Second', 50, -70)}</gpx>`,
+      ),
     );
 
     expect(routeStore.routes).toHaveLength(2);
@@ -420,12 +423,26 @@ describe('createRouteController', () => {
     const { controller, toast } = makeController();
 
     await controller.onImportRouteGpx(
-      '<gpx><trk><name>Yesterday</name><trkseg><trkpt lat="42" lon="-83"/></trkseg></trk></gpx>',
+      parseGpxRoutesDetailed(
+        '<gpx><trk><name>Yesterday</name><trkseg><trkpt lat="42" lon="-83"/></trkseg></trk></gpx>',
+      ),
     );
 
     expect(toast.show).toHaveBeenCalledWith(
-      'That GPX file holds tracks, not routes. Binnacle imports routes only.',
+      'That GPX file holds tracks. Open Tracks, then Server tracks and GPX import.',
     );
+  });
+
+  it('stops a batch at a refused write and requests access once', async () => {
+    const { controller, requestWriteAccess } = makeController();
+    vi.mocked(routesClient.saveRoute).mockResolvedValueOnce('access-denied');
+    await controller.onImportRouteGpx(
+      parseGpxRoutesDetailed(
+        `<gpx>${gpxRoute('First', 42, -83)}${gpxRoute('Second', 50, -70)}</gpx>`,
+      ),
+    );
+    expect(routesClient.saveRoute).toHaveBeenCalledOnce();
+    expect(requestWriteAccess).toHaveBeenCalledOnce();
   });
 
   it('pans to the reversed route start, the far end of the original', async () => {

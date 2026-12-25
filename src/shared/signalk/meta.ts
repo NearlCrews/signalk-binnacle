@@ -1,5 +1,10 @@
-import { isFiniteNumber, isRecord } from '$shared/lib';
-import { fetchAuthedJson, putResourceOutcome, type ResourceMutationResult } from './resource';
+import { isFiniteNumber, isRecord, isUnsafeProviderKey } from '$shared/lib';
+import {
+  cleanResourceId,
+  fetchAuthedJson,
+  putResourceOutcome,
+  type ResourceMutationResult,
+} from './resource';
 
 // The display states a tile renders. alert and warn collapse to warning; alarm and emergency to
 // alarm; normal, nominal, unknown states, and no zones are normal (per spec, any part of the range
@@ -74,6 +79,13 @@ export function zoneStateFor(
   return worst;
 }
 
+function metaUrl(base: string, path: string): string | undefined {
+  if (!cleanResourceId(path)) return undefined;
+  const segments = path.split('.');
+  if (segments.some(isUnsafeProviderKey)) return undefined;
+  return `${base}/signalk/v1/api/vessels/self/${segments.map(encodeURIComponent).join('/')}/meta`;
+}
+
 // Write one path's meta.zones over v1 REST, the only client meta write route the server offers
 // (verified against signalk-server 2.27.0 put.js: a v1 API PUT whose path ends `meta/<prop>`
 // merges that one property into the stored meta, preserving units and displayName an admin set,
@@ -89,8 +101,8 @@ export async function putPathMetaZones(
   zones: readonly MetaZone[],
 ): Promise<ResourceMutationResult> {
   if (zones.length === 0) return 'failed';
-  const url = `${base}/signalk/v1/api/vessels/self/${path.replaceAll('.', '/')}/meta/zones`;
-  return putResourceOutcome(url, token, { value: zones });
+  const url = metaUrl(base, path);
+  return url ? putResourceOutcome(`${url}/zones`, token, { value: zones }) : 'failed';
 }
 
 // Per-path metadata over v1 REST. Meta is REST-only by design: the worker drops update.meta deltas.
@@ -101,8 +113,9 @@ export async function fetchPathMeta(
   token: string | undefined,
   path: string,
 ): Promise<PathMeta | undefined> {
-  const url = `${base}/signalk/v1/api/vessels/self/${path.replaceAll('.', '/')}/meta?displayUnitsOverride=true`;
-  const body = await fetchAuthedJson<unknown>(url, token);
+  const url = metaUrl(base, path);
+  if (!url) return undefined;
+  const body = await fetchAuthedJson<unknown>(`${url}?displayUnitsOverride=true`, token);
   if (!isRecord(body)) return undefined;
   const override = isRecord(body.displayUnits) ? body.displayUnits.override : undefined;
   const displayUnit = isRecord(override) ? override.targetUnit : undefined;

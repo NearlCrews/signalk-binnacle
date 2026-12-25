@@ -71,6 +71,13 @@ export function createWaypointsController(deps: WaypointControllerDeps) {
     },
   );
 
+  function invalidateRefresh(): void {
+    refreshGeneration += 1;
+    if (loadState === 'loading') {
+      loadState = waypointsStore.waypoints.length > 0 ? 'ready' : 'idle';
+    }
+  }
+
   async function refreshWaypoints(): Promise<void> {
     const generation = ++refreshGeneration;
     loadState = 'loading';
@@ -126,7 +133,7 @@ export function createWaypointsController(deps: WaypointControllerDeps) {
       position,
       ...(icon ? { icon } : {}),
     };
-    refreshGeneration += 1;
+    invalidateRefresh();
     const saved = await saveWaypoint(origin, deps.getToken(), waypoint);
     if (
       !accepted(
@@ -168,7 +175,7 @@ export function createWaypointsController(deps: WaypointControllerDeps) {
       name: cleanWaypointName(result.name, existing.name),
       ...(icon ? { icon } : { icon: undefined }),
     };
-    refreshGeneration += 1;
+    invalidateRefresh();
     const saved = await saveWaypoint(origin, deps.getToken(), updated);
     if (
       !accepted(
@@ -194,7 +201,7 @@ export function createWaypointsController(deps: WaypointControllerDeps) {
     ) {
       return;
     }
-    refreshGeneration += 1;
+    invalidateRefresh();
     const deleted = await deleteWaypoint(origin, deps.getToken(), id);
     if (
       !accepted(

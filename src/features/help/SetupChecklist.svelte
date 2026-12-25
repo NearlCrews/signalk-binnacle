@@ -16,7 +16,7 @@ interface Props {
   // Whether the server can store saved data at all: undefined while the probe has not answered,
   // which renders as neither done nor a dead end.
   savedDataProvisioned?: boolean;
-  // Offline chart caching exists only in a secure context (HTTPS or localhost). Defaulted from
+  // Service worker caching exists only in a secure context (HTTPS or localhost). Defaulted from
   // the live page; the guard keeps the Node SSR test render working, where the global is absent.
   secureContext?: boolean;
   onOpenLayers: () => void;
@@ -97,10 +97,10 @@ const rows = $derived([
   {
     id: 'https',
     done: secureContext,
-    label: 'Serve over HTTPS for browser offline caching',
+    label: 'Use HTTPS for offline startup and screen wake',
     detail: secureContext
-      ? 'This connection is secure, so the browser can cache charts for offline use and keep the screen awake during an armed watch.'
-      : 'Over plain HTTP the browser disables offline caching and screen wake. Chart Locker areas saved on the boat can still work over its local network without internet. The display can lock during an armed watch. An administrator can enable SSL in the Signal K admin UI under Server, then Settings, and reopen Binnacle over https.',
+      ? 'This connection supports offline startup and screen wake. Check chart coverage before leaving the network.'
+      : 'Over plain HTTP, Binnacle needs the server to open and the screen can lock during a watch. Previously viewed chart blocks and weather can still be cached. Chart Locker areas work over the boat network. Use trusted HTTPS for offline startup and screen wake.',
     action: undefined,
   },
 ]);

@@ -44,6 +44,11 @@ export function notificationState(value: unknown): string | undefined {
   return typeof state === 'string' ? state : undefined;
 }
 
+export function notificationId(value: unknown): string | undefined {
+  const id = value && typeof value === 'object' ? (value as { id?: unknown }).id : undefined;
+  return typeof id === 'string' && id.length > 0 && id.length <= 512 ? id : undefined;
+}
+
 // Whether a notifications.* value is in an audible grade (alarm or emergency). Shared so the audible
 // alarms grade a cell through one predicate rather than re-deriving the state and the set membership.
 export function isSoundingNotification(value: unknown): boolean {
@@ -237,7 +242,7 @@ export interface AisTargetState {
   receipts?: Map<string, number>;
   generations: Map<string, number>;
   lastUpdate: number;
-  // Bumped only when a mirrored value actually changes, so a consumer can memoize per target
+  // Bumped when a mirrored value or its freshness changes, so a consumer can memoize per target
   // without re-deriving what changed. Deliberately not lastUpdate: an identical republish advances
   // freshness without changing anything renderable, and two frames can share a millisecond.
   revision: number;

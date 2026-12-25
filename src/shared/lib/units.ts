@@ -7,10 +7,9 @@ export const METERS_PER_NAUTICAL_MILE = 1852;
 // 3600 (seconds per hour) / 1852 (meters per nautical mile): meters per second to knots.
 const MS_TO_KNOTS = 3600 / METERS_PER_NAUTICAL_MILE;
 const KELVIN_OFFSET = 273.15;
-// One cubic meter in US liquid gallons, and one kilowatt-hour in joules. Both appear in more than
-// one display formatter; a mistyped digit in a second copy is a wrong tank or battery reading with
-// nothing to compare it against.
-export const CUBIC_METERS_TO_US_GALLONS = 264.172052;
+// Signal K's gallon and gallon-imp are distinct display units for the same SI volume.
+const CUBIC_METERS_TO_US_GALLONS = 264.1720512415585;
+const CUBIC_METERS_TO_IMPERIAL_GALLONS = 219.9692482990878;
 export const JOULES_PER_KWH = 3_600_000;
 
 export const PA_PER_HPA = 100;
@@ -139,6 +138,7 @@ export function formatNmOr(meters: number | null | undefined, digits = 2): strin
 export type UnitsMode = 'metric' | 'imperial';
 
 export interface UnitsProfile {
+  volume?: 'L' | 'US gal' | 'imp gal';
   length: 'm' | 'ft';
   depth: 'm' | 'ft';
   speed: 'kn' | 'km/h' | 'mph' | 'm/s';
@@ -149,6 +149,7 @@ export interface UnitsProfile {
 }
 
 export const METRIC_UNITS: UnitsProfile = {
+  volume: 'L',
   length: 'm',
   depth: 'm',
   speed: 'kn',
@@ -159,6 +160,7 @@ export const METRIC_UNITS: UnitsProfile = {
 };
 
 export const IMPERIAL_UNITS: UnitsProfile = {
+  volume: 'US gal',
   length: 'ft',
   depth: 'ft',
   speed: 'kn',
@@ -222,6 +224,23 @@ export function formatLengthOr(
 ): string {
   const value = resolveUnits(units).length === 'ft' ? metersToFeet(meters) : meters;
   return formatFixed(value, digits);
+}
+
+export function volumeUnit(units: UnitsSelection): NonNullable<UnitsProfile['volume']> {
+  const profile = resolveUnits(units);
+  return profile.volume ?? (profile.length === 'ft' ? 'US gal' : 'L');
+}
+
+export function volumeValue(m3: number | undefined, units: UnitsSelection): number | undefined {
+  if (m3 === undefined) return undefined;
+  switch (volumeUnit(units)) {
+    case 'US gal':
+      return m3 * CUBIC_METERS_TO_US_GALLONS;
+    case 'imp gal':
+      return m3 * CUBIC_METERS_TO_IMPERIAL_GALLONS;
+    case 'L':
+      return m3 * 1000;
+  }
 }
 
 export function temperatureUnit(units: UnitsSelection): string {

@@ -1,12 +1,18 @@
 import { isRecord, isUnsafeProviderKey } from '$shared/lib';
 import {
   asKeyedObject,
+  cleanResourceId,
   deleteResource,
   fetchAuthedJsonOutcome,
   jsonOr,
   sendJson,
 } from './resource';
-import { isRaisedNotificationValue, NOTIFICATIONS_PREFIX, type NotificationState } from './types';
+import {
+  isRaisedNotificationValue,
+  NOTIFICATIONS_PREFIX,
+  type NotificationState,
+  notificationState,
+} from './types';
 
 // Thin client for the server's v2 Notifications API (signalk-server src/api/notifications).
 // Raising returns a server-assigned uuid notification id; silence, acknowledge, update, and
@@ -44,8 +50,8 @@ function postJson(
 
 async function idFrom(response: Response | undefined): Promise<string | undefined> {
   if (!response?.ok) return undefined;
-  const body = await jsonOr<{ id?: unknown }>(response, {});
-  return typeof body.id === 'string' ? body.id : undefined;
+  const body = await jsonOr<unknown>(response, undefined);
+  return isRecord(body) ? cleanResourceId(body.id) : undefined;
 }
 
 // Raise a new notification; the response carries the assigned id the caller needs for every
@@ -75,6 +81,11 @@ function notificationActionResult(response: Response | undefined): NotificationA
   return response.status === 501 ? 'unsupported' : 'failed';
 }
 
+function notificationUrl(base: string, id: string): string | undefined {
+  const safeId = cleanResourceId(id);
+  return safeId ? `${base}${NOTIFICATIONS_API}/${encodeURIComponent(safeId)}` : undefined;
+}
+
 // Update a raised notification in place (state, message, or data). A state change resets the
 // server-side silenced and acknowledged flags.
 export async function updateNotification(
@@ -83,13 +94,16 @@ export async function updateNotification(
   id: string,
   options: UpdateNotificationOptions,
 ): Promise<UpdateNotificationResult> {
-  const response = await sendJson(`${base}${NOTIFICATIONS_API}/${id}`, token, 'PUT', options);
+  const url = notificationUrl(base, id);
+  if (!url) return 'failed';
+  const response = await sendJson(url, token, 'PUT', options);
   if (!response) return 'failed';
   if (response.ok) return 'updated';
-  // The server answers 400 "Notification not found!" for an unknown or reaped id, so only 400
-  // warrants a re-raise; an auth refusal or absent API keeps the id and the caller's v1 delta
-  // fallback carries the change.
-  return response.status === 400 ? 'missing' : 'failed';
+  // The manager also uses 400 for invalid payloads. Only an explicitly missing id
+  // warrants another raise, or the original alarm could be left active alongside it.
+  if (response.status !== 400) return 'failed';
+  const body = await jsonOr<unknown>(response, undefined);
+  return isRecord(body) && body.message === 'Notification not found!' ? 'missing' : 'failed';
 }
 
 // Clear a notification: the server sets its state to normal and emits the final delta
@@ -99,7 +113,8 @@ export async function resolveNotification(
   token: string | undefined,
   id: string,
 ): Promise<boolean> {
-  return deleteResource(`${base}${NOTIFICATIONS_API}/${id}`, token);
+  const url = notificationUrl(base, id);
+  return url ? deleteResource(url, token) : false;
 }
 
 export async function silenceNotification(
@@ -107,7 +122,9 @@ export async function silenceNotification(
   token: string | undefined,
   id: string,
 ): Promise<NotificationActionResult> {
-  const response = await postJson(`${base}${NOTIFICATIONS_API}/${id}/silence`, token);
+  const url = notificationUrl(base, id);
+  if (!url) return 'failed';
+  const response = await postJson(`${url}/silence`, token);
   return notificationActionResult(response);
 }
 
@@ -116,7 +133,9 @@ export async function acknowledgeNotification(
   token: string | undefined,
   id: string,
 ): Promise<NotificationActionResult> {
-  const response = await postJson(`${base}${NOTIFICATIONS_API}/${id}/acknowledge`, token);
+  const url = notificationUrl(base, id);
+  if (!url) return 'failed';
+  const response = await postJson(`${url}/acknowledge`, token);
   return notificationActionResult(response);
 }
 
@@ -145,42 +164,43 @@ const NOTIFICATIONS_SNAPSHOT_PATH = '/signalk/v1/api/vessels/self/notifications'
 const MAX_SNAPSHOT_DEPTH = 12;
 const MAX_SNAPSHOT_PATHS = 5_000;
 
-// Fetch the currently raised notification paths ('notifications.'-prefixed, matching the store
-// mirror's keys). A 404 is a server with no notifications branch at all, which is a real empty set;
-// only a transport or server failure resolves undefined, so the caller can leave its mirror
-// untouched rather than clear live alarms on a flaky link.
-export async function fetchRaisedNotificationPaths(
+const MODEL_KEYS = new Set(['value', 'values', 'meta', '$source', 'timestamp']);
+
+// A missing self branch means the server has no alarms. A partial or malformed snapshot
+// cannot establish that a previously raised condition cleared.
+export async function fetchRaisedNotificationsTree(
   base: string,
   token: string | undefined,
-): Promise<ReadonlySet<string> | undefined> {
+): Promise<ReadonlyMap<string, Record<string, unknown>> | undefined> {
   const outcome = await fetchAuthedJsonOutcome<unknown>(
     `${base}${NOTIFICATIONS_SNAPSHOT_PATH}`,
     token,
   );
   if (outcome.state === 'failed') return undefined;
-  const paths = new Set<string>();
-  if (outcome.state === 'ok') collectRaisedPaths(outcome.value, '', paths, 0);
-  // A snapshot that hit the collection cap is not the full raised set, and reconciling deletions
-  // against a partial set could drop live alarms, so it reads as a failed fetch instead.
-  if (paths.size >= MAX_SNAPSHOT_PATHS) return undefined;
-  return paths;
+  const entries = new Map<string, Record<string, unknown>>();
+  if (outcome.state === 'not-found') return entries;
+  return collectRaised(outcome.value, 'notifications', entries, 0) ? entries : undefined;
 }
 
-// A node carrying `value` is a leaf in the v1 full-model tree; every other key is a path segment.
-// Segment guards mirror the resource-id hygiene in asKeyedObject: a dotted, oversized, or
-// control-bearing key cannot produce a well-formed mirror path, so its subtree is skipped.
-function collectRaisedPaths(node: unknown, prefix: string, out: Set<string>, depth: number): void {
-  if (!isRecord(node) || depth > MAX_SNAPSHOT_DEPTH || out.size >= MAX_SNAPSHOT_PATHS) return;
-  if (Object.hasOwn(node, 'value')) {
-    if (prefix.length > 0 && isRaisedNotificationValue(node.value)) {
-      out.add(`${NOTIFICATIONS_PREFIX}${prefix}`);
-    }
-    return;
+// A full-model leaf can parent more notifications, for example notifications.mob and
+// notifications.mob.<id>. Skip only the node's own fields while walking its children.
+function collectRaised(
+  node: unknown,
+  path: string,
+  out: Map<string, Record<string, unknown>>,
+  depth: number,
+): boolean {
+  if (!isRecord(node) || depth > MAX_SNAPSHOT_DEPTH || path.length > 512) return false;
+  if (Object.hasOwn(node, 'value') && node.value !== null) {
+    if (!depth || !isRecord(node.value) || !notificationState(node.value)) return false;
+    if (isRaisedNotificationValue(node.value)) out.set(path, node.value);
+    if (out.size >= MAX_SNAPSHOT_PATHS) return false;
   }
   for (const [key, child] of Object.entries(node)) {
-    if (isUnsafeProviderKey(key) || key.includes('.')) continue;
-    collectRaisedPaths(child, prefix.length > 0 ? `${prefix}.${key}` : key, out, depth + 1);
+    if (MODEL_KEYS.has(key) || isUnsafeProviderKey(key) || key.includes('.')) continue;
+    if (!collectRaised(child, `${path}.${key}`, out, depth + 1)) return false;
   }
+  return true;
 }
 
 // The v2 id-keyed active-notification list (GET /signalk/v2/api/notifications), reshaped to the
@@ -193,16 +213,23 @@ function collectRaisedPaths(node: unknown, prefix: string, out: Set<string>, dep
 export async function fetchRaisedNotificationsById(
   base: string,
   token: string | undefined,
-  selfContext: string | undefined,
-): Promise<ReadonlyMap<string, Record<string, unknown>> | undefined> {
+  self: string | undefined | (() => string | undefined),
+): Promise<ReadonlyMap<string, Record<string, unknown> | Record<string, unknown>[]> | undefined> {
   const outcome = await fetchAuthedJsonOutcome<unknown>(`${base}${NOTIFICATIONS_API}`, token);
   if (outcome.state !== 'ok') return undefined;
+  // Hello can arrive during the first list request. Resolve the current vessel only
+  // after the response, before considering a fallback to the v1 tree.
+  const selfContext = typeof self === 'function' ? self() : self;
   const keyed = asKeyedObject(outcome.value);
   if (!keyed) return undefined;
-  const entries = new Map<string, Record<string, unknown>>();
+  const entries = new Map<string, Record<string, unknown> | Record<string, unknown>[]>();
+  let count = 0;
   for (const [id, entry] of Object.entries(keyed)) {
-    if (!isRecord(entry)) continue;
+    if (!isRecord(entry)) return undefined;
     const context = entry.context;
+    // The open event can precede hello. With no own-vessel context yet, the v1 self tree
+    // is the only reliable way to identify alarms filed under a vessel URN.
+    if (selfContext === undefined && context && context !== 'vessels.self') return undefined;
     const selfOwned =
       context === '' ||
       context === undefined ||
@@ -214,11 +241,16 @@ export async function fetchRaisedNotificationsById(
     // The same hygiene the v1 walk applies per segment, plus the entity's whole-path bound.
     if (path.length > 512 || path.split('.').some((segment) => isUnsafeProviderKey(segment)))
       continue;
-    if (!isRecord(entry.value) || !isRaisedNotificationValue(entry.value)) continue;
-    entries.set(path, { ...entry.value, id });
+    if (entry.value === null) continue;
+    if (!isRecord(entry.value) || !notificationState(entry.value)) return undefined;
+    if (!isRaisedNotificationValue(entry.value)) continue;
+    // With core management disabled the server keys an id-less entry by path.
+    const value = id === path ? entry.value : { ...entry.value, id };
+    // Preserve all producers so a clear of the most urgent one reveals the next.
+    if (++count >= MAX_SNAPSHOT_PATHS) return undefined;
+    const previous = entries.get(path);
+    if (Array.isArray(previous)) previous.push(value);
+    else entries.set(path, previous ? [previous, value] : value);
   }
-  // A list at the collection cap is not provably the full raised set, and reconciling deletions
-  // against a partial set could drop live alarms, so it reads as a failed fetch instead.
-  if (entries.size >= MAX_SNAPSHOT_PATHS) return undefined;
   return entries;
 }

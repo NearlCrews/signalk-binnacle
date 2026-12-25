@@ -58,6 +58,20 @@ describe('fetchPathMeta', () => {
     expect(url).toBe(expectedUrl);
     expect((init as RequestInit).headers).toMatchObject({ Authorization: 'Bearer tok' });
   });
+  it('keeps custom path segments within the metadata route and refuses malformed paths', async () => {
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(200, { units: 'm' }));
+    vi.stubGlobal('fetch', fetch);
+    await fetchPathMeta('http://pi', 'tok', 'custom.test#1?');
+    expect(fetch.mock.calls[0]?.[0]).toContain(
+      '/custom/test%231%3F/meta?displayUnitsOverride=true',
+    );
+    for (const path of ['a..b', 'bad.\ud800', 'a.constructor']) {
+      expect(await fetchPathMeta('http://pi', 'tok', path)).toBeUndefined();
+      expect(await putPathMetaZones('http://pi', 'tok', path, ZONES)).toBe('failed');
+    }
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it('resolves undefined on 401, 404, and network failure', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(404, {})));
     expect(await fetchPathMeta('http://pi', undefined, 'a.b')).toBeUndefined();

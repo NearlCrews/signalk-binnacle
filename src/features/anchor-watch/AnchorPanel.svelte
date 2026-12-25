@@ -147,7 +147,7 @@ function commitRadius(entered: number): void {
 
 // Raising ends the watch and silences the alarm in one motion, so the panel matches the strip's
 // armed-confirm protection: the first tap swaps the controls row for an inline confirm.
-let raiseArmed = $state(false);
+let raiseContext = $state<string | undefined>();
 let raiseTrigger = $state<HTMLButtonElement>();
 let positionTrigger = $state<HTMLButtonElement>();
 let editPositionTrigger = $state<HTMLButtonElement>();
@@ -158,6 +158,9 @@ let positionArmed = $state(false);
 let positionSaving = $state(false);
 let positionFailed = $state(false);
 const positionContext = $derived(JSON.stringify([anchor.mode, anchor.position, watching]));
+const watchContext = $derived(
+  JSON.stringify([positionContext, anchor.radiusMeters, serverWritesBlocked]),
+);
 const positionConflict = $derived(
   positionDraft !== undefined && positionContext !== positionBaseline,
 );
@@ -196,9 +199,7 @@ async function applyPosition(): Promise<void> {
 }
 
 $effect(() => {
-  // Reset the armed confirm when the watch ends. The write is untracked so the effect depends only on
-  // `watching`, never re-running on its own reset (no read-and-write of the same signal).
-  if (!watching) untrack(() => (raiseArmed = false));
+  if (!watching || raiseContext !== watchContext) raiseContext = undefined;
   if (!watching || positionConflict) untrack(() => (positionArmed = false));
 });
 
@@ -427,16 +428,17 @@ const tideFailure = $derived(tides?.failure('tide'));
       <p class="muted-note muted-note--xs">Enter the values above to get a suggested radius.</p>
     {/if}
   </Disclosure>
-  {#if watching && raiseArmed}
+  {#if watching && raiseContext === watchContext}
     <InlineConfirm
       question="Raise the anchor and end the watch?"
       confirmLabel="Raise"
       onConfirm={() => {
-        raiseArmed = false;
+        if (raiseContext !== watchContext) return;
+        raiseContext = undefined;
         if (!busy && !serverWritesBlocked) onRaise();
       }}
       onCancel={() => {
-        raiseArmed = false;
+        raiseContext = undefined;
         void restoreFocusAfterCancel(() => raiseTrigger);
       }}
     />
@@ -449,7 +451,7 @@ const tideFailure = $derived(tides?.failure('tide'));
           bind:this={raiseTrigger}
           disabled={busy || serverWritesBlocked}
           onclick={() => {
-            raiseArmed = true;
+            raiseContext = watchContext;
           }}
         >
           <Anchor size={16} aria-hidden="true" />

@@ -17,10 +17,10 @@ describe('formatElapsed', () => {
 describe('mobAlertText', () => {
   it('speaks the bearing and range the strip shows', () => {
     expect(mobAlertText(Math.PI / 4, 120, 'metric')).toBe(
-      'Man overboard. Mark is 045 degrees, 120 meters. Steer back to the mark.',
+      'Man overboard. Mark is 045 degrees true, 120 meters.',
     );
     expect(mobAlertText(Math.PI / 4, 120, 'imperial')).toBe(
-      'Man overboard. Mark is 045 degrees, 394 feet. Steer back to the mark.',
+      'Man overboard. Mark is 045 degrees true, 394 feet.',
     );
   });
 
@@ -29,7 +29,11 @@ describe('mobAlertText', () => {
   });
 
   it('falls back to the bare call with no fix on both ends', () => {
-    expect(mobAlertText(undefined, 120, 'metric')).toBe('Man overboard. Steer back to the mark.');
-    expect(mobAlertText(1, undefined, 'metric')).toBe('Man overboard. Steer back to the mark.');
+    expect(mobAlertText(undefined, 120, 'metric')).toBe(
+      'Man overboard. Bearing and range unavailable.',
+    );
+    expect(mobAlertText(1, undefined, 'metric')).toBe(
+      'Man overboard. Bearing and range unavailable.',
+    );
   });
 });

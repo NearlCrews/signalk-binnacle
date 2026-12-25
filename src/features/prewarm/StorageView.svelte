@@ -147,7 +147,7 @@ function cancelClear(): void {
     min={0}
     max={365}
     step={1}
-    disabled={!adminAccess}
+    disabled={!adminAccess || !stats}
     onCommit={onCommitTtl}
   />
   <p class="muted-note">

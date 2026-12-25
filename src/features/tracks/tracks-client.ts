@@ -4,6 +4,7 @@ import { isFiniteNumber } from '$shared/lib';
 import { antimeridianLineGeometry, featureCollection } from '$shared/map';
 import {
   cleanResourceId,
+  cleanTruncatedText,
   deleteResourceOutcome,
   fetchKeyedResource,
   fetchProviderIdList,
@@ -11,6 +12,7 @@ import {
   type ResourceMutationResult,
 } from '$shared/signalk';
 import { toGeoJsonFeature } from './track-export';
+import { isImportedTrack, trackInstant } from './track-time';
 
 // A track read back from the Signal K resources API. Points are grouped one array per segment
 // (the breaks between them are gaps). The fetched GeoJSON carries no sog, and t only when the
@@ -19,6 +21,8 @@ import { toGeoJsonFeature } from './track-export';
 export interface SavedTrack {
   id: string;
   name: string;
+  imported?: boolean;
+  source?: string;
   points: TrackPoint[][];
   // SI distance (meters) and timespan (seconds) saved alongside the geometry, when present, so the
   // panel can show a track's stats without re-walking every point. Absent for tracks saved elsewhere.
@@ -76,18 +80,11 @@ function extractGeometry(value: unknown): RawGeometry | undefined {
   return undefined;
 }
 
-// Anything longer than a padded RFC 3339 stamp is not a time; bound before parsing so a
-// provider-controlled string cannot cost an unbounded Date.parse.
-const MAX_COORD_TIME_LENGTH = 64;
-
-// One coordTimes entry to epoch milliseconds, or undefined when it is not a parseable positive
-// time, so a malformed stamp degrades that one point to untimed rather than poisoning the track.
+// A time without a zone changes with the display's local timezone. Treat it as untimed
+// rather than offering history playback for a different passage.
 function parseCoordTime(value: unknown): number | undefined {
-  if (typeof value !== 'string' || value.length === 0 || value.length > MAX_COORD_TIME_LENGTH) {
-    return undefined;
-  }
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) && ms > 0 ? ms : undefined;
+  const ms = trackInstant(value);
+  return ms !== undefined && ms > 0 ? ms : undefined;
 }
 
 // properties.coordTimes accompanies the geometry per the GeoJSON coordTimes convention: for a
@@ -112,51 +109,31 @@ function coordTimesForGeometry(geom: RawGeometry, raw: unknown): unknown[][] | u
   return lines;
 }
 
-// The raw properties.coordTimes value from whichever shape carries properties, mirroring
-// extractGeometry's tolerance for a Feature nested under `feature`.
-function rawCoordTimes(value: unknown): unknown {
-  if (!value || typeof value !== 'object') return undefined;
-  const v = value as {
-    properties?: Record<string, unknown>;
-    feature?: { properties?: Record<string, unknown> };
-  };
-  return v.properties?.coordTimes ?? v.feature?.properties?.coordTimes;
-}
-
-function lineToPoints(line: unknown, remaining: number, times?: readonly unknown[]): TrackPoint[] {
-  if (!Array.isArray(line)) return [];
-  const points: TrackPoint[] = [];
-  for (let index = 0; index < line.length; index += 1) {
-    if (points.length >= remaining) break;
-    const coord: unknown = line[index];
-    if (!isLonLat(coord)) continue;
-    // The time is looked up by the coordinate's index, so a rejected coordinate skips its own
-    // stamp too and the times cannot slide onto the wrong points.
-    const t = times ? parseCoordTime(times[index]) : undefined;
-    points.push({ lat: coord[1], lon: coord[0], t: t ?? 0, sog: 0 });
-  }
-  return points;
-}
-
 function geometryToSegments(geom: RawGeometry, times?: readonly unknown[][]): TrackPoint[][] {
-  // A line needs two positions; drop degenerate single-coordinate segments so a SavedTrack
-  // never carries a point that cannot draw and would be silently dropped downstream.
-  if (geom.type === 'MultiLineString' && Array.isArray(geom.coordinates)) {
-    const segments: TrackPoint[][] = [];
-    let remaining = MAX_POINTS_PER_TRACK;
-    for (let index = 0; index < geom.coordinates.length; index += 1) {
-      const segment = lineToPoints(geom.coordinates[index], remaining, times?.[index]);
-      remaining -= segment.length;
-      if (segment.length >= 2) segments.push(segment);
-      if (remaining === 0) break;
+  if (!Array.isArray(geom.coordinates)) return [];
+  const lines = geom.type === 'LineString' ? [geom.coordinates] : geom.coordinates;
+  if (geom.type !== 'LineString' && geom.type !== 'MultiLineString') return [];
+  const segments: TrackPoint[][] = [];
+  let remaining = MAX_POINTS_PER_TRACK;
+  for (let i = 0; i < lines.length && remaining > 0; i += 1) {
+    const line: unknown = lines[i];
+    if (!Array.isArray(line)) continue;
+    let points: TrackPoint[] = [];
+    for (let j = 0; j < line.length && remaining > 0; j += 1) {
+      const coord: unknown = line[j];
+      // A malformed position breaks the trail. Joining its neighbors would invent a leg.
+      if (!isLonLat(coord)) {
+        if (points.length >= 2) segments.push(points);
+        points = [];
+        continue;
+      }
+      const t = parseCoordTime(times?.[i]?.[j]);
+      points.push({ lat: coord[1], lon: coord[0], t: t ?? 0, sog: 0 });
+      remaining -= 1;
     }
-    return segments;
+    if (points.length >= 2) segments.push(points);
   }
-  if (geom.type === 'LineString') {
-    const segment = lineToPoints(geom.coordinates, MAX_POINTS_PER_TRACK, times?.[0]);
-    return segment.length >= 2 ? [segment] : [];
-  }
-  return [];
+  return segments;
 }
 
 // The recorded wall-clock span over every timed point. Needs at least two timed stamps because a
@@ -179,45 +156,29 @@ function trackSpan(
   return timed >= 2 ? { startMs, endMs } : undefined;
 }
 
-function trackName(value: unknown, id: string): string {
-  if (value && typeof value === 'object') {
-    const v = value as { name?: unknown; properties?: { name?: unknown } };
-    const name =
-      typeof v.properties?.name === 'string'
-        ? v.properties.name
-        : typeof v.name === 'string'
-          ? v.name
-          : '';
-    const trimmed = name.trim();
-    if (trimmed) return trimmed.slice(0, 256);
-  }
-  return id;
-}
-
-// Read a finite numeric metadata field (distance, timespan) from whichever shape carries properties.
-function trackMetric(value: unknown, key: 'distance' | 'timespan'): number | undefined {
-  if (!value || typeof value !== 'object') return undefined;
-  const v = value as {
-    properties?: Record<string, unknown>;
-    feature?: { properties?: Record<string, unknown> };
-  };
-  const raw = v.properties?.[key] ?? v.feature?.properties?.[key];
-  return isFiniteNumber(raw) && raw >= 0 ? raw : undefined;
-}
-
 // Map one keyed track record to a SavedTrack, or undefined when it carries no drawable line.
 function toSavedTrack(id: string, raw: unknown): SavedTrack | undefined {
   const geom = extractGeometry(raw);
   if (!geom) return undefined;
-  const segments = geometryToSegments(geom, coordTimesForGeometry(geom, rawCoordTimes(raw)));
+  const record = raw as {
+    name?: unknown;
+    properties?: Record<string, unknown>;
+    feature?: { properties?: Record<string, unknown> };
+  };
+  const property = (key: string) => record.properties?.[key] ?? record.feature?.properties?.[key];
+  const segments = geometryToSegments(geom, coordTimesForGeometry(geom, property('coordTimes')));
   if (segments.length === 0) return undefined;
   const span = trackSpan(segments);
+  const distance = property('distance');
+  const timespan = property('timespan');
   return {
     id,
-    name: trackName(raw, id),
+    name: cleanTruncatedText(property('name') ?? record.name, 256) ?? id,
+    imported: isImportedTrack(property('imported')),
+    source: cleanTruncatedText(property('source'), 256),
     points: segments,
-    distanceMeters: trackMetric(raw, 'distance'),
-    durationSeconds: trackMetric(raw, 'timespan'),
+    distanceMeters: isFiniteNumber(distance) && distance >= 0 ? distance : undefined,
+    durationSeconds: isFiniteNumber(timespan) && timespan >= 0 ? timespan : undefined,
     startMs: span?.startMs,
     endMs: span?.endMs,
   };

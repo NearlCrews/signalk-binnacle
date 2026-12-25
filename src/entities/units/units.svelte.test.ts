@@ -44,9 +44,15 @@ describe('profileFromPreset', () => {
         length: { targetUnit: 'foot' },
         temperature: { targetUnit: 'C' },
         pressure: { targetUnit: 'mbar' },
+        volume: { targetUnit: 'gallon-imp' },
       },
     });
-    expect(profile).toEqual({ ...IMPERIAL_UNITS, temperature: 'C', pressure: 'mbar' });
+    expect(profile).toEqual({
+      ...IMPERIAL_UNITS,
+      temperature: 'C',
+      pressure: 'mbar',
+      volume: 'imp gal',
+    });
   });
 
   it('resolves an imperial preset declaring psi pressure', () => {
@@ -81,6 +87,18 @@ describe('profileFromPreset', () => {
     expect(units(undefined, 'foot')).toEqual(['ft', 'ft']);
   });
 
+  it('resolves a partial or mixed preset using the first recognized length and the server kilometer unit', () => {
+    expect(
+      profileFromPreset({
+        categories: {
+          length: { targetUnit: 'unknown' },
+          depth: { targetUnit: 'ft' },
+          distance: { targetUnit: 'kilometer' },
+        },
+      }),
+    ).toEqual({ ...IMPERIAL_UNITS, landDistance: 'km' });
+  });
+
   it('fills every undeclared category from the coarse family', () => {
     expect(profileFromPreset({ categories: { length: { targetUnit: 'm' } } })).toEqual(
       METRIC_UNITS,
@@ -94,6 +112,7 @@ describe('profileFromPreset', () => {
 
 describe('profileWithPathUnit', () => {
   it.each([
+    ['m3', 'gallon', { volume: 'US gal' }],
     ['m/s', 'km/h', { speed: 'km/h' }],
     ['K', 'F', { temperature: 'F' }],
     ['Pa', 'inHg', { pressure: 'inHg' }],
@@ -128,6 +147,18 @@ describe('UnitsStore', () => {
     );
     expect(units.mode).toBe('imperial');
     expect(units.source).toBe('server');
+  });
+
+  it('falls back to the active preset when a user preset name cannot form a URL segment', async () => {
+    const units = new UnitsStore(localSetting());
+    await units.syncFromServer(
+      'http://pi',
+      fetchStub({
+        '/applicationData/user/unitpreferences': { activePreset: '\ud800' },
+        '/unitpreferences/active': imperialPreset,
+      }),
+    );
+    expect(units.mode).toBe('imperial');
   });
 
   it('uses the global active preset when no user preference exists', async () => {

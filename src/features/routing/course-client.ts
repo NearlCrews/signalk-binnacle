@@ -1,4 +1,4 @@
-import type { LatLon } from '$shared/geo';
+import { isLatLon, type LatLon } from '$shared/geo';
 import { fetchJsonOrUndefined } from '$shared/lib';
 import type { CourseCalculations, CourseInfo } from '$shared/signalk';
 import { authInit, deleteResource, putResource } from '$shared/signalk';
@@ -12,6 +12,8 @@ export function activateRoute(
   pointIndex = 0,
   reverse = false,
 ): Promise<boolean> {
+  if (!href.trim() || !Number.isSafeInteger(pointIndex) || pointIndex < 0)
+    return Promise.resolve(false);
   return putResource(`${base}${COURSE}/activeRoute`, token, { href, pointIndex, reverse });
 }
 
@@ -30,6 +32,8 @@ export function setDestination(
   token: string | undefined,
   target: DestinationTarget,
 ): Promise<boolean> {
+  if (target.position !== undefined ? !isLatLon(target.position) : !target.href?.trim())
+    return Promise.resolve(false);
   return putResource(`${base}${COURSE}/destination`, token, target);
 }
 
@@ -112,7 +116,7 @@ export function activationFromCourse(
   info: CourseInfo | undefined,
 ): { routeId?: string; goto?: boolean } | undefined {
   if (!info) return undefined;
-  const href = info.activeRoute?.href;
+  const href = typeof info.activeRoute?.href === 'string' ? info.activeRoute.href : undefined;
   const rawId = href?.match(/\/resources\/routes\/([^/?#]+)(?:[?#].*)?$/)?.[1];
   if (rawId) {
     try {
@@ -121,7 +125,7 @@ export function activationFromCourse(
       return {};
     }
   }
-  if (info.nextPoint?.position) return { goto: true };
+  if (isLatLon(info.nextPoint?.position)) return { goto: true };
   return {};
 }
 

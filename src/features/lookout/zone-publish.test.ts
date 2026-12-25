@@ -26,11 +26,12 @@ describe('publishShallowZones', () => {
   it('PUTs the zone to the winning path and reports published on the 202 the server answers', async () => {
     const fetchMock = vi
       .fn()
+      .mockResolvedValueOnce(jsonResponse(200, {}))
       .mockResolvedValue(jsonResponse(202, { state: 'PENDING', statusCode: 202 }));
     vi.stubGlobal('fetch', fetchMock);
     const outcome = await publishShallowZones('http://pi', 'tok', 'environment.depth.belowKeel', 3);
     expect(outcome).toBe('published');
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = fetchMock.mock.calls[1];
     expect(url).toBe(
       'http://pi/signalk/v1/api/vessels/self/environment/depth/belowKeel/meta/zones',
     );
@@ -39,10 +40,47 @@ describe('publishShallowZones', () => {
     });
   });
 
+  it('preserves other zones and only replaces an earlier matching shallow alarm', async () => {
+    const other = [
+      { upper: 7, state: 'warn', method: ['visual'] },
+      { upper: 1, state: 'emergency' },
+    ];
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          zones: [...other, ...shallowAlarmZones(2)],
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse(202, {}));
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await publishShallowZones('', 'tok', 'a.b', 3)).toBe('published');
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      value: [...other, ...shallowAlarmZones(3)],
+    });
+  });
+
+  it('does not overwrite unseen zones or a path that changed during the read', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(500, {}))
+      .mockResolvedValueOnce(jsonResponse(200, {}));
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await publishShallowZones('', 'tok', 'a.b', 3)).toBe('failed');
+    expect(await publishShallowZones('', 'tok', 'a.b', 3, () => false)).toBe('failed');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('reports unsupported for a server without the route and refused for a denied write', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(405, {})));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(jsonResponse(200, {})).mockResolvedValue(jsonResponse(405, {})),
+    );
     expect(await publishShallowZones('http://pi', 'tok', 'a.b', 3)).toBe('unsupported');
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(403, {})));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(jsonResponse(200, {})).mockResolvedValue(jsonResponse(403, {})),
+    );
     expect(await publishShallowZones('http://pi', 'tok', 'a.b', 3)).toBe('refused');
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('network')));
     expect(await publishShallowZones('http://pi', 'tok', 'a.b', 3)).toBe('failed');

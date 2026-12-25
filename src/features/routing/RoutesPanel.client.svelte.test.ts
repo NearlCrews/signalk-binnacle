@@ -48,7 +48,6 @@ function mountPanel(overrides: Partial<ComponentProps<typeof RoutesPanel>> = {})
     onActivate: vi.fn(),
     onStop,
     onReverse: vi.fn(),
-    onExportGpx: vi.fn(),
     onImportGpx: vi.fn(),
     planningSpeed: new PersistedValue('binnacle:route-speed-test', 5, {
       getItem: () => null,

@@ -24,6 +24,9 @@ const loginUrl = $derived(
 );
 
 let discardArmed = $state(false);
+$effect(() => {
+  if (!controller.draft) discardArmed = false;
+});
 let discardTrigger = $state<HTMLButtonElement>();
 
 // Seed the composer from a pending offer without ever clobbering typed text: an offer lands only

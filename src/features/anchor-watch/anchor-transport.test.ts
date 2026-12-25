@@ -46,10 +46,10 @@ describe('resolveAnchorTransport', () => {
     expect(mock.mock.calls.map((call) => call[0])).toEqual([`${API}/drop`]);
   });
 
-  it('standard drop still succeeds when only the radius call fails', async () => {
+  it('keeps a successful standard drop and reports a failed radius separately', async () => {
     stubFetch((url) => ({ ok: !url.endsWith('/radius') }));
     const transport = resolveAnchorTransport(BASE, () => undefined, { standardApiAvailable: true });
-    await expect(transport.drop(45, FIX)).resolves.toBe(true);
+    await expect(transport.drop(45, FIX)).resolves.toBe('radius-failed');
   });
 
   it('falls back to the standard paths of the anchor alarm plugin when the standard API is absent', async () => {

@@ -116,6 +116,15 @@ describe('MarineRadarStore', () => {
     expect(store.controlValues.sea).toBe(30);
   });
 
+  it('removes omitted value and auto fields when replacing a control snapshot', () => {
+    const store = new MarineRadarStore();
+    store.setDiscovered([makeRadar({ controls: { gain: { value: 12, auto: true } } })]);
+    store.reconcile({ gain: { allowed: false } }, new Set());
+    expect(store.controlEntries.gain).toEqual({ allowed: false });
+    expect(store.controlValues).not.toHaveProperty('gain');
+    expect(store.controlAuto).not.toHaveProperty('gain');
+  });
+
   it('reconcile does not clobber an in-flight optimistic write (a pending control)', () => {
     const radar = twoControlRadar();
     const store = new MarineRadarStore();

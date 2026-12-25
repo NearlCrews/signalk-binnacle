@@ -17,7 +17,7 @@ vi.mock('$shared/signalk', async (importOriginal) => ({
   silenceNotification: vi.fn(),
   silenceAllNotifications: vi.fn(),
   fetchRaisedNotificationsById: vi.fn(),
-  fetchRaisedNotificationPaths: vi.fn(),
+  fetchRaisedNotificationsTree: vi.fn(),
   updateNotification: vi.fn(),
 }));
 
@@ -149,6 +149,51 @@ afterEach(() => {
 });
 
 describe('createNotificationsController', () => {
+  it('uses the id-keyed list on initial open even before capability discovery resolves', async () => {
+    const store = new signalk.SignalKStore();
+    const notificationsStore = new NotificationsStore(store);
+    const test = mount({ notificationsStore, apiAvailable: false, assessment: CLEAR });
+    const path = 'notifications.fire';
+    vi.mocked(signalk.fetchRaisedNotificationsById).mockResolvedValueOnce(
+      new Map([
+        [
+          path,
+          [
+            { id: 'one', state: 'emergency' },
+            { id: 'two', state: 'alarm' },
+          ],
+        ],
+      ]),
+    );
+    await test.controller.reconcileAfterReconnect('token', true);
+    expect(signalk.fetchRaisedNotificationsTree).not.toHaveBeenCalled();
+    expect(notificationsStore.list()[0]?.id).toBe('one');
+  });
+
+  it('restores a newly raised legacy alarm and ignores an older reconnect snapshot', async () => {
+    const store = new signalk.SignalKStore();
+    const notificationsStore = new NotificationsStore(store);
+    const test = mount({ notificationsStore, apiAvailable: false, assessment: CLEAR });
+    let finish!: (entries: Map<string, Record<string, unknown>>) => void;
+    vi.mocked(signalk.fetchRaisedNotificationsTree)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(new Map([['notifications.fire', { state: 'emergency' }]]));
+    const first = test.controller.reconcileAfterReconnect('token');
+    await test.controller.reconcileAfterReconnect('token');
+    finish(new Map());
+    await first;
+    expect(notificationsStore.list()[0]).toMatchObject({
+      path: 'notifications.fire',
+      state: 'emergency',
+      activation: 1,
+    });
+  });
+
   it('bounds missing echo confirmation, refreshes once, and reports an unchanged alarm honestly', async () => {
     vi.useFakeTimers();
     const store = new signalk.SignalKStore();

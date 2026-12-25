@@ -22,7 +22,8 @@ const ISO_DURATION =
 
 export function parseIso8601DurationSeconds(value: unknown): number | undefined {
   if (isFiniteNumber(value)) return value;
-  if (typeof value !== 'string') return undefined;
+  if (typeof value !== 'string' || value.length > MAX_PROVIDER_TEXT || value.trim().endsWith('T'))
+    return undefined;
   const m = ISO_DURATION.exec(value.trim());
   if (!m) return undefined;
   const [, sign, years, months, weeks, days, hours, minutes, seconds] = m;
@@ -123,9 +124,7 @@ export class AisTargets {
   #cacheVessels: AisTargetView[] = [];
   #cacheVersion = -1;
   #cacheExpiresAt = 0;
-  // Long-lived and mutated in place: rebuilding it per pass allocated a whole Map, plus one set
-  // per unchanged vessel, on every AIS change. Entries for vessels the store dropped are pruned
-  // below, only when the sizes disagree.
+  // Entries for vessels the store dropped are pruned against the rendered ids below.
   #views = new Map<string, CachedView>();
   // The id index for find(), refilled inside list()'s rebuild loop so it costs one Map insertion
   // per visited vessel and no second pass.
@@ -230,26 +229,30 @@ export class AisTargets {
       const rawApproach = approachFresh ? target.values.get(SK_PATHS.closestApproach) : undefined;
       const cpa = this.#numField(rawApproach, 'distance');
       const tcpa = this.#timeToSeconds(rawApproach);
-      const approach = cpa !== undefined && tcpa !== undefined ? { cpa, tcpa } : undefined;
+      const approach =
+        cpa !== undefined && cpa >= 0 && tcpa !== undefined ? { cpa, tcpa } : undefined;
       if (approachFresh && approachEpoch !== undefined) {
         vesselExpiresAt = Math.min(vesselExpiresAt, approachEpoch + AIS_APPROACH_STALE_TTL_MS + 1);
       }
-      const navState = current(SK_PATHS.navigationState);
+      // Collision assessment can treat an anchored contact as stationary without a speed.
+      // An old status must not keep making that assertion after its reporting window.
+      const navState = current(SK_PATHS.navigationState, AIS_STALE_TTL_MS);
+      const speed = asNumber(current(SK_PATHS.speedOverGround, AIS_MOTION_STALE_TTL_MS));
       const kind = aisTargetKind(id);
       const isVessel = kind === 'vessel';
       const atonTypeRaw = kind === 'aton' ? current(SK_PATHS.atonType) : undefined;
       const view: AisTargetView = {
         id,
         kind,
-        name: typeof name === 'string' ? name : undefined,
+        name: cleanBoundedText(name, MAX_PROVIDER_TEXT),
         position,
-        cogRad: asNumber(current(SK_PATHS.courseOverGroundTrue, AIS_MOTION_STALE_TTL_MS)),
-        headingRad: asNumber(current(SK_PATHS.headingTrue, AIS_MOTION_STALE_TTL_MS)),
-        sogMps: asNumber(current(SK_PATHS.speedOverGround, AIS_MOTION_STALE_TTL_MS)),
+        cogRad: bearingRadians(current(SK_PATHS.courseOverGroundTrue, AIS_MOTION_STALE_TTL_MS)),
+        headingRad: bearingRadians(current(SK_PATHS.headingTrue, AIS_MOTION_STALE_TTL_MS)),
+        sogMps: speed !== undefined && speed >= 0 ? speed : undefined,
         shipTypeId: this.#numField(current(SK_PATHS.aisShipType), 'id'),
         cpaMeters: approach?.cpa,
         tcpaSeconds: approach?.tcpa,
-        navigationState: typeof navState === 'string' ? navState : undefined,
+        navigationState: cleanBoundedText(navState, MAX_PROVIDER_TEXT),
         aisClass: isVessel ? vesselAisClass(current(SK_PATHS.aisClass)) : undefined,
         lengthMeters: boundedMeters(
           this.#numField(current(SK_PATHS.designLength), 'overall'),
@@ -278,9 +281,7 @@ export class AisTargets {
       });
       expiresAt = Math.min(expiresAt, vesselExpiresAt);
     }
-    // Only when a vessel was pruned from the store, which is the one way #views can hold an id the
-    // loop above never visited.
-    if (this.#views.size > this.#store.aisTargets.size) {
+    if (this.#views.size > this.#index.size) {
       for (const id of this.#views.keys()) {
         if (!this.#store.aisTargets.has(id)) this.#views.delete(id);
       }
@@ -309,6 +310,10 @@ export class AisTargets {
   }
 }
 
+function bearingRadians(value: unknown): number | undefined {
+  return isFiniteNumber(value) && value >= 0 && value <= 2 * Math.PI ? value : undefined;
+}
+
 // Only the vessel transponder grades pass; the converters also stamp 'ATON' and 'SAR' on the
 // non-vessel contexts, which the view's kind already carries.
 function vesselAisClass(value: unknown): 'A' | 'B' | undefined {
@@ -322,7 +327,7 @@ function boundedMeters(value: number | undefined, maximum: number): number | und
 
 // navigation.destination.eta is an RFC 3339 timestamp string; epoch ms, absent when malformed.
 function etaEpochMs(value: unknown): number | undefined {
-  if (typeof value !== 'string') return undefined;
+  if (typeof value !== 'string' || !/T\d/.test(value)) return undefined;
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) ? parsed : undefined;
 }

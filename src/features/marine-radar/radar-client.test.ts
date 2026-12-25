@@ -346,7 +346,7 @@ describe('discoverRadars', () => {
     expect(capturedUrl).toBe(`http://boat.local${RADARS_PATH}`);
   });
 
-  it('drops legend entries that have no color', async () => {
+  it('rejects a malformed legacy legend without shifting later colors', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(
@@ -369,9 +369,7 @@ describe('discoverRadars', () => {
       ),
     );
     const result = await discoverRadars('http://boat.local', undefined);
-    expect(result.radars[0].legend).toEqual([
-      { color: '#00ff00', label: 'weak', minValue: undefined, maxValue: undefined },
-    ]);
+    expect(result.radars[0].legend).toBeUndefined();
   });
 
   it('treats a blank streamUrl as absent', async () => {
@@ -448,10 +446,13 @@ describe('discoverRadars', () => {
 });
 
 describe('parseRadarControls', () => {
-  it('drops control-character ids and non-finite values', () => {
+  it('drops unsafe URL path ids and non-finite values', () => {
     const controls = parseRadarControls({
       gain: { value: 12, autoValue: 10 },
       'bad\u0000id': { value: 50 },
+      '.': { value: 12 },
+      '..': { value: 12 },
+      'bad\uD800': { value: 12 },
       rain: { value: Number.NaN },
     });
     expect(controls).toEqual({

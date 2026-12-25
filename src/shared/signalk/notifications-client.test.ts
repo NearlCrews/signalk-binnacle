@@ -3,8 +3,8 @@ import { expectBearerAuth, stubFetch } from '$shared/testing';
 import {
   acknowledgeAllNotifications,
   acknowledgeNotification,
-  fetchRaisedNotificationPaths,
   fetchRaisedNotificationsById,
+  fetchRaisedNotificationsTree,
   postNotification,
   resolveNotification,
   silenceAllNotifications,
@@ -65,6 +65,15 @@ describe('postNotification', () => {
     ).resolves.toBeUndefined();
   });
 
+  it('degrades on a null or malformed successful raise body', async () => {
+    for (const body of [null, { id: '..' }]) {
+      stubFetch({ ok: true, body });
+      await expect(
+        postNotification(BASE, undefined, { state: 'alarm', message: 'x' }),
+      ).resolves.toBeUndefined();
+    }
+  });
+
   it('reports an unparseable 200 raise body as missing rather than throwing', async () => {
     // A 200 whose body fails to parse must degrade to "no id", not reject the publish.
     stubFetch({ ok: true, rejectJson: true });
@@ -85,8 +94,13 @@ describe('updateNotification', () => {
   });
 
   it('reports an unknown id as missing so the caller can re-raise', async () => {
-    stubFetch({ ok: false, status: 400 });
+    stubFetch({ ok: false, status: 400, body: { message: 'Notification not found!' } });
     await expect(updateNotification(BASE, 'tok', ID, { state: 'warn' })).resolves.toBe('missing');
+  });
+
+  it('does not re-raise after a validation failure on an existing alarm', async () => {
+    stubFetch({ ok: false, status: 400, body: { message: 'Invalid state' } });
+    await expect(updateNotification(BASE, 'tok', ID, { state: 'warn' })).resolves.toBe('failed');
   });
 
   it('reports server and transport failures as failed', async () => {
@@ -120,6 +134,17 @@ describe('resolveNotification', () => {
 });
 
 describe('silence and acknowledge', () => {
+  it('keeps a supplied id within one URL segment and rejects dot segments before writing', async () => {
+    const mock = stubFetch({ ok: true });
+    await silenceNotification(BASE, 'tok', 'alert/1?x');
+    expect(mock.mock.calls[0]?.[0]).toBe(`${API}/alert%2F1%3Fx/silence`);
+    expect(await updateNotification(BASE, 'tok', '..', { state: 'warn' })).toBe('failed');
+    expect(await silenceNotification(BASE, 'tok', '.')).toBe('failed');
+    expect(await acknowledgeNotification(BASE, 'tok', '..')).toBe('failed');
+    expect(await resolveNotification(BASE, 'tok', '..')).toBe(false);
+    expect(mock).toHaveBeenCalledOnce();
+  });
+
   it('posts to the per-id action routes', async () => {
     const mock = stubFetch({ ok: true });
     await expect(silenceNotification(BASE, 'tok', ID)).resolves.toBe('completed');
@@ -178,7 +203,7 @@ describe('silence all and acknowledge all', () => {
   });
 });
 
-describe('fetchRaisedNotificationPaths', () => {
+describe('fetchRaisedNotificationsTree', () => {
   it('flattens the v1 snapshot tree to raised, prefixed paths', async () => {
     const mock = stubFetch({
       ok: true,
@@ -187,12 +212,23 @@ describe('fetchRaisedNotificationPaths', () => {
           anchor: { value: { state: 'alarm', message: 'Dragging' } },
           closestApproach: { value: { state: 'normal' } },
         },
-        mob: { value: { state: 'emergency', message: 'MOB' } },
+        mob: {
+          value: { state: 'emergency', message: 'MOB' },
+          timestamp: '2026-10-01T00:00:00Z',
+          values: { ignored: { value: { state: 'warn' } } },
+          child: { value: { state: 'emergency', message: 'Second MOB' } },
+        },
         cleared: { value: null },
       },
     });
-    const paths = await fetchRaisedNotificationPaths(BASE, 'tok');
-    expect(paths).toEqual(new Set(['notifications.navigation.anchor', 'notifications.mob']));
+    const paths = await fetchRaisedNotificationsTree(BASE, 'tok');
+    expect(paths).toEqual(
+      new Map([
+        ['notifications.navigation.anchor', { state: 'alarm', message: 'Dragging' }],
+        ['notifications.mob', { state: 'emergency', message: 'MOB' }],
+        ['notifications.mob.child', { state: 'emergency', message: 'Second MOB' }],
+      ]),
+    );
     const [url, init] = mock.mock.calls[0];
     expect(url).toBe(`${BASE}/signalk/v1/api/vessels/self/notifications`);
     expectBearerAuth(init, 'tok');
@@ -200,14 +236,24 @@ describe('fetchRaisedNotificationPaths', () => {
 
   it('treats a missing notifications branch as a real empty set', async () => {
     stubFetch({ ok: false, status: 404 });
-    await expect(fetchRaisedNotificationPaths(BASE, undefined)).resolves.toEqual(new Set());
+    await expect(fetchRaisedNotificationsTree(BASE, undefined)).resolves.toEqual(new Map());
   });
 
   it('returns undefined on transport and server failures, so the mirror stays untouched', async () => {
     stubFetch('reject');
-    await expect(fetchRaisedNotificationPaths(BASE, undefined)).resolves.toBeUndefined();
+    await expect(fetchRaisedNotificationsTree(BASE, undefined)).resolves.toBeUndefined();
     stubFetch({ ok: false, status: 500 });
-    await expect(fetchRaisedNotificationPaths(BASE, undefined)).resolves.toBeUndefined();
+    await expect(fetchRaisedNotificationsTree(BASE, undefined)).resolves.toBeUndefined();
+  });
+
+  it('rejects incomplete snapshots instead of clearing live alarms', async () => {
+    const deep = Array.from({ length: 14 }).reduce<unknown>((child) => ({ child }), {
+      value: { state: 'alarm' },
+    });
+    for (const body of [[], null, { error: 'server busy' }, deep]) {
+      stubFetch({ ok: true, body });
+      await expect(fetchRaisedNotificationsTree(BASE, undefined)).resolves.toBeUndefined();
+    }
   });
 
   it('skips malformed segments that could not name a mirrored path', async () => {
@@ -219,14 +265,31 @@ describe('fetchRaisedNotificationPaths', () => {
         good: { value: { state: 'warn' } },
       },
     });
-    await expect(fetchRaisedNotificationPaths(BASE, undefined)).resolves.toEqual(
-      new Set(['notifications.good']),
+    await expect(fetchRaisedNotificationsTree(BASE, undefined)).resolves.toEqual(
+      new Map([['notifications.good', { state: 'warn' }]]),
     );
   });
 });
 
 describe('fetchRaisedNotificationsById', () => {
   const SELF = 'vessels.urn:mrn:signalk:uuid:aaaa';
+
+  it('uses hello received while the initial list request was in flight', async () => {
+    let self: string | undefined;
+    stubFetch({
+      ok: true,
+      body: {
+        a: { context: SELF, path: 'notifications.fire', value: { state: 'alarm' } },
+        b: { context: SELF, path: 'notifications.fire', value: { state: 'emergency' } },
+      },
+    });
+    const pending = fetchRaisedNotificationsById(BASE, undefined, () => self);
+    self = SELF;
+    expect((await pending)?.get('notifications.fire')).toEqual([
+      { id: 'a', state: 'alarm' },
+      { id: 'b', state: 'emergency' },
+    ]);
+  });
 
   it('reshapes the id-keyed list to mirror paths with the id injected into each value', async () => {
     const mock = stubFetch({
@@ -278,6 +341,36 @@ describe('fetchRaisedNotificationsById', () => {
     });
     const entries = await fetchRaisedNotificationsById(BASE, undefined, SELF);
     expect(entries && [...entries.keys()]).toEqual(['notifications.kept']);
+  });
+
+  it('falls back when it cannot identify a vessel before hello or a snapshot is malformed', async () => {
+    for (const body of [
+      { a: { context: SELF, path: 'notifications.mob', value: { state: 'emergency' } } },
+      { error: 'server busy' },
+    ]) {
+      stubFetch({ ok: true, body });
+      expect(await fetchRaisedNotificationsById(BASE, undefined, undefined)).toBeUndefined();
+    }
+  });
+
+  it('keeps all producers sharing a path and avoids invented ids in delegated mode', async () => {
+    const path = 'notifications.fire';
+    stubFetch({
+      ok: true,
+      body: {
+        a: { path, value: { state: 'emergency' } },
+        b: { path, value: { state: 'emergency', method: [] } },
+        c: { path, value: { state: 'warn' } },
+        'notifications.bilge': { path: 'notifications.bilge', value: { state: 'alarm' } },
+      },
+    });
+    const entries = await fetchRaisedNotificationsById(BASE, undefined, SELF);
+    expect(entries?.get(path)).toEqual([
+      { state: 'emergency', id: 'a' },
+      { state: 'emergency', method: [], id: 'b' },
+      { state: 'warn', id: 'c' },
+    ]);
+    expect(entries?.get('notifications.bilge')).toEqual({ state: 'alarm' });
   });
 
   it('reads a missing v2 API and failures as unavailable, so the caller can fall back', async () => {

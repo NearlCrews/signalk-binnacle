@@ -1,3 +1,4 @@
+export { readStorageApi } from './browser-storage';
 export {
   binnacleStorageKey,
   binnacleStorageKeysForScope,

@@ -328,26 +328,24 @@ const freeCurrent = $derived.by<PointConditions | undefined>(() => {
   if (!parsedPos || !store.grid) return undefined;
   const [lat, lon] = parsedPos;
   const r = readoutAtBracket(store.grid, lon, lat, store.bracket);
-  return r ? conditionsFromReadout(r, store.selectedTime) : undefined;
+  return r
+    ? { ...conditionsFromReadout(r, store.selectedTime), provenance: 'Open-Meteo' }
+    : undefined;
 });
 
 const conditionGroups = $derived(separateObservedConditions(freeCurrent, providerCurrent));
 const current = $derived(conditionGroups.current);
-const currentObserved = $derived(providerCurrent?.observed ?? false);
+const currentObserved = $derived(!!providerCurrent?.observed && current?.provenance === 'provider');
 const observationAgeMs = $derived(
   currentObserved && current ? Math.max(0, clock.now - current.timeMs) : undefined,
 );
-const currentStale = $derived(
-  !!providerCurrent &&
-    (providerCurrent.observed
-      ? observationStatus === 'failure' || (observationAgeMs ?? 0) >= OBSERVATION_STALE_MS
-      : forecastStatus === 'failure'),
-);
 const currentCached = $derived(
-  !!providerCurrent &&
-    (providerCurrent.observed ? observationStatus === 'failure' : forecastStatus === 'failure'),
+  (current?.provenance !== 'provider' && store.status === 'stale') ||
+    (current?.provenance !== 'Open-Meteo' &&
+      (currentObserved ? observationStatus === 'failure' : forecastStatus === 'failure')),
 );
-const sourceLabel = $derived(provenanceLabel(current?.provenance, providerLabel));
+const currentStale = $derived(currentCached || (observationAgeMs ?? 0) >= OBSERVATION_STALE_MS);
+const sourceLabel = $derived(provenanceLabel(current, providerLabel));
 
 // The barometric tendency, the datum a sailor actually decides by. The provider's qualitative
 // string wins when present; otherwise the trailing 3-hour delta computed from the free grid.

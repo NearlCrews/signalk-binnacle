@@ -1,5 +1,6 @@
 import { getSerwist } from 'virtual:serwist';
 import type { Serwist } from '@serwist/window';
+import { readStorageApi } from '$shared/persistence';
 
 // The registration outcome, surfaced so the offline charts page can explain a cache that stays
 // off instead of leaving the diagnosis in devtools: 'insecure-context' when the browser withholds
@@ -18,10 +19,11 @@ export interface PwaController {
 // PMTiles caching lives in the IndexedDB block cache now. cleanupOutdatedCaches only sweeps the
 // precache, so app code owns this deletion.
 function deleteOrphanCaches(): void {
-  if (typeof caches === 'undefined') return;
-  caches.delete('binnacle-pmtiles').catch(() => {
-    // Best-effort: a failure leaves a dead cache behind, nothing more.
-  });
+  readStorageApi(() => globalThis.caches)
+    ?.delete('binnacle-pmtiles')
+    .catch(() => {
+      // Best-effort: a failure leaves a dead cache behind, nothing more.
+    });
 }
 
 const RELOAD_GUARD_KEY = 'binnacle:pwa-reload-at';
@@ -47,10 +49,9 @@ export interface ReloadCoordinator {
 // and survives the reload itself.
 export function createReloadCoordinator(
   now: () => number = Date.now,
-  storage: Pick<Storage, 'getItem' | 'setItem'> | null | undefined = typeof sessionStorage ===
-  'undefined'
-    ? undefined
-    : sessionStorage,
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null | undefined = readStorageApi(
+    () => globalThis.sessionStorage,
+  ),
   reload: () => void = () => window.location.reload(),
 ): ReloadCoordinator {
   // Timestamp of an Update click whose controller change has not landed yet: that reload is
@@ -126,7 +127,9 @@ export function registerPwa(
   // are the offline navigation data. Browsers may decline silently; that is fine. Guarded like
   // the status classification below, so both survive an environment without a navigator.
   if (typeof navigator !== 'undefined') {
-    void navigator.storage?.persist?.().catch(() => undefined);
+    void readStorageApi(() => navigator.storage)
+      ?.persist?.()
+      .catch(() => undefined);
   }
   // Over plain http the serviceWorker API is absent, so registration is never attempted and no
   // listener below ever fires; classify that up front rather than leaving the status pending.
@@ -177,11 +180,11 @@ export function registerPwa(
             });
             instance.addEventListener('redundant', () => {
               // A first install that gets discarded before ever taking control means the precache
-              // failed and offline caching is off, even though registration itself succeeded.
+              // failed and offline startup is unavailable, even though registration itself succeeded.
               if (!installed && !hadController) {
                 status = 'failed';
                 console.warn(
-                  '[pwa] the service worker was discarded before taking control; offline caching is off.',
+                  '[pwa] the service worker was discarded before taking control; offline startup is unavailable.',
                 );
               }
             });
@@ -196,7 +199,7 @@ export function registerPwa(
             if (/certificate|ssl/i.test(message)) {
               status = 'untrusted-certificate';
               console.info(
-                '[pwa] Offline caching is off: this browser does not trust the server certificate. Install the Signal K server certificate as a trusted root to enable offline use.',
+                '[pwa] Offline startup is unavailable: this browser does not trust the server certificate. Install the Signal K server certificate as a trusted root to enable offline use.',
               );
               return;
             }

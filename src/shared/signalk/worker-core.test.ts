@@ -96,6 +96,24 @@ describe('WorkerCore', () => {
     expect(frames.at(-1)?.self.get('navigation.speedOverGround')).toBe(4.2);
   });
 
+  it('delivers rapid alarm edges in order, including the last one before a dropped socket', () => {
+    const frames: SKFrame[] = [];
+    const core = new WorkerCore();
+    core.connect('ws://test', (frame) => frames.push(frame));
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+    const path = 'notifications.mob';
+    const alarm = { state: 'emergency' };
+    const values = [alarm, null, alarm].map((value) => ({ path, value }));
+    ws.onmessage?.({ data: JSON.stringify({ updates: [{ values }] }) });
+    ws.close();
+    expect(
+      frames.filter((frame) => frame.self.has(path)).map((frame) => frame.self.get(path)),
+    ).toEqual([alarm, null, alarm]);
+    expect(frames.at(-1)?.connection.phase).toBe('reconnecting');
+    core.disconnect();
+  });
+
   it('delivers a subscription issued before connect once the socket opens', () => {
     const core = new WorkerCore();
     // The instrument dock restores a persisted-open state at App construction, before connect().
@@ -333,6 +351,18 @@ describe('WorkerCore', () => {
     core.reconnect();
     FakeWebSocket.instances[1].open();
     expect(frames.at(-1)?.generation).toBe(2);
+  });
+
+  it('exposes hello to the first notification read before any sensor updates', () => {
+    const frames: SKFrame[] = [];
+    const core = new WorkerCore();
+    core.connect('ws://test', (frame) => frames.push(frame));
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+    ws.onmessage?.({ data: JSON.stringify({ self: 'vessels.urn:boat' }) });
+    expect(frames.at(-1)?.selfContext).toBe('vessels.urn:boat');
+    expect(frames.at(-1)?.self.size).toBe(0);
+    core.disconnect();
   });
 
   it('routes a self-URN delta to AIS before hello, then to self after hello arrives', () => {

@@ -77,7 +77,7 @@ describe('reconcileDelta', () => {
     });
   });
 
-  it('skips a malformed values element without a string path', () => {
+  it('skips malformed values without a path or value', () => {
     const delta = {
       context: 'vessels.self' as Context,
       updates: [
@@ -85,6 +85,7 @@ describe('reconcileDelta', () => {
           values: [
             null,
             { value: 1 },
+            { path: 'notifications.mob' },
             { path: 42, value: 2 },
             { path: 'navigation.speedOverGround', value: 3.85 },
           ],

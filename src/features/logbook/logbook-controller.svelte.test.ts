@@ -151,6 +151,58 @@ describe('logbook controller', () => {
     await expect(controller.addEntry('Engine off.')).resolves.toBe(false);
     expect(controller.availability).toBe('absent');
     expect(controller.error).toContain('no longer available');
+    stubServerWithOneEntry();
+    await controller.recheck();
+    expect(controller.error).toBeUndefined();
+  });
+
+  it('does not consume a suggestion that arrived while saving', async () => {
+    stubFetch({ ok: true, status: 201, body: [] });
+    const { controller } = controllerWith();
+    controller.offerEntry('Engine on.');
+    const write = controller.addEntry('Engine on.');
+    controller.offerEntry('Anchor up.');
+    await expect(write).resolves.toBe(true);
+    expect(controller.suggestion?.text).toBe('Anchor up.');
+  });
+
+  it('refreshes after a lost receipt and keeps the unsent draft for review', async () => {
+    const mock = stubFetch('reject');
+    const { controller } = controllerWith();
+    controller.draft = 'First watch';
+    await expect(controller.addEntry(controller.draft)).resolves.toBe(false);
+    expect(controller.error).toContain('Check recent entries');
+    expect(controller.draft).toBe('First watch');
+    expect(mock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a refusal ahead of a late list and clears it on recovery after an outage', async () => {
+    const { controller } = controllerWith();
+    let release!: (response: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockReturnValueOnce(
+          new Promise<Response>((resolve) => {
+            release = resolve;
+          }),
+        )
+        .mockResolvedValueOnce(new Response(null, { status: 403 })),
+    );
+    const pending = controller.refresh();
+    await controller.addEntry('Engine off.');
+    release(Response.json([]));
+    await pending;
+    expect(controller.availability).toBe('unauthorized');
+    expect(controller.refreshing).toBe(false);
+    stubFetch('reject');
+    await controller.recheck();
+    expect(controller.availability).toBe('error');
+    stubServerWithOneEntry();
+    await controller.recheck();
+    expect(controller.error).toBeUndefined();
+    expect(controller.availability).toBe('available');
   });
 
   it('drops a second write while one is in flight', async () => {

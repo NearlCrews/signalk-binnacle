@@ -1,4 +1,11 @@
-import { type Bbox4, fetchAcrossSeam, isLonLat, type LonLat } from '$shared/geo';
+import {
+  type Bbox4,
+  fetchAcrossSeam,
+  isLonLat,
+  type LonLat,
+  splitAtAntimeridian,
+} from '$shared/geo';
+import { hasControlCharacters, isRecord } from '$shared/lib';
 import { asKeyedObject, fetchAuthedJson } from '$shared/signalk';
 
 // One recent-track line for a vessel from the tracks plugin (@signalk/tracks-plugin): the Signal K
@@ -62,6 +69,49 @@ function linesFromEntry(
   return lines;
 }
 
+// The v2 API accepts one longitude-first box crossing the antimeridian. Keep
+// both clipped pieces of the same vessel's wake. A time window is required
+// when querying multiple vessels. Exclude stored imports from recent traffic.
+async function fetchProviderTrails(
+  base: string,
+  token: string | undefined,
+  bbox: Bbox4,
+): Promise<AisTrail[] | undefined> {
+  const boxes = splitAtAntimeridian(bbox);
+  if (!boxes.length) return undefined;
+  const [west, south, , north] = boxes[0];
+  const east = boxes[boxes.length - 1][2];
+  const url = `${base}/signalk/v2/api/tracks?bbox=${west},${south},${east},${north}&duration=PT1H&clip=true&maxPoints=${MAX_POINTS_PER_TRAIL}`;
+  const body = await fetchAuthedJson<unknown>(url, token);
+  if (!isRecord(body) || body.type !== 'FeatureCollection' || !Array.isArray(body.features))
+    return undefined;
+  const trails: AisTrail[] = [];
+  let points = MAX_POINTS_PER_RESPONSE;
+  for (const feature of body.features) {
+    if (points === 0 || trails.length === MAX_TRAILS) break;
+    if (!isRecord(feature) || feature.type !== 'Feature' || !isRecord(feature.properties)) continue;
+    const { context, isSelf, imported } = feature.properties;
+    if (
+      typeof context !== 'string' ||
+      !context.startsWith('vessels.') ||
+      context.length > 256 ||
+      hasControlCharacters(context) ||
+      context === 'vessels.self' ||
+      isSelf === true ||
+      imported === true ||
+      typeof imported === 'string'
+    )
+      continue;
+    const geometry = feature.geometry;
+    if (!isRecord(geometry) || geometry.type !== 'MultiLineString') continue;
+    for (const line of linesFromEntry(geometry, points, MAX_TRAILS - trails.length)) {
+      trails.push({ context, line });
+      points -= line.length;
+    }
+  }
+  return trails;
+}
+
 // Fetch the recent tracks of every vessel within the viewport. A failed or unreachable fetch
 // returns undefined so the overlay keeps the wakes already shown; the plugin also answers 404 when
 // installed but not running, and the route is absent without it, so undefined doubles as the
@@ -70,7 +120,9 @@ export function fetchAisTrails(
   base: string,
   token: string | undefined,
   bbox: Bbox4,
+  source: 'v1' | 'v2' = 'v1',
 ): Promise<AisTrail[] | undefined> {
+  if (source === 'v2') return fetchProviderTrails(base, token, bbox);
   // A padded viewport at the antimeridian carries unwrapped longitudes the plugin cannot match, so
   // fetchAcrossSeam asks for each in-range piece concurrently and merges. Away from the seam that is
   // one box and one request. The caps apply across the merged result, not per piece, and a vessel

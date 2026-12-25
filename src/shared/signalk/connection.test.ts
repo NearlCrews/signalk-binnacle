@@ -54,6 +54,16 @@ describe('SkConnection', () => {
     expect(FakeWebSocket.instances).toHaveLength(2);
   });
 
+  it('does not schedule a duplicate reconnect when close fires synchronously', () => {
+    const conn = new SkConnection('ws://test', { onState: vi.fn(), onDelta: vi.fn() });
+    conn.connect();
+    FakeWebSocket.instances[0].open();
+    conn.connect();
+    vi.runOnlyPendingTimers();
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    conn.disconnect();
+  });
+
   it('drops sends while connecting, then sends once open', () => {
     const conn = new SkConnection('ws://test', {
       onState: () => {},

@@ -254,6 +254,23 @@ describe('MobStore', () => {
     expect(mob.remoteNotificationIds).toEqual(['other']);
   });
 
+  it('keeps a locally acknowledged mark quiet when its own delayed echo arrives', () => {
+    const { store, mob } = setup();
+    const mark = mob.trigger({ epochMs: 1, position: BOAT });
+    mob.acknowledge();
+    store.applyFrame(
+      frame({
+        'notifications.mob': {
+          state: 'emergency',
+          position: mark.position,
+          createdAt: new Date(mark.epochMs).toISOString(),
+        },
+      }),
+    );
+    expect(mob.acknowledged).toBe(true);
+    expect(mob.quieted).toBe(true);
+  });
+
   it('re-arms when a remote alert arrives after the local MOB was acknowledged', () => {
     const { store, mob } = setup();
     store.applyFrame(frame({ 'navigation.position': BOAT }));
@@ -303,6 +320,29 @@ describe('MobStore', () => {
     expect(mob.elapsedSeconds).toBeUndefined();
     store.applyFrame(frame({ 'notifications.mob': { state: 'normal', message: 'cleared' } }));
     expect(mob.active).toBe(false);
+  });
+
+  it('sounds an independent mark and keeps the first position on a shared MOB path', () => {
+    const { store, mob } = setup();
+    const path = 'notifications.mob';
+    const quiet = {
+      id: 'first',
+      state: 'emergency',
+      position: BOAT,
+      status: { acknowledged: true },
+    };
+    store.applyFrame(frame({ [path]: quiet }));
+    expect(mob.quieted).toBe(true);
+    const other = { id: 'second', state: 'alarm' };
+    store.applyFrame(frame({ [path]: other }));
+    expect(mob.quieted).toBe(false);
+    expect(mob.position).toEqual(BOAT);
+    store.applyFrame(frame({ [path]: { ...other } }));
+    expect(mob.remoteNotificationIds).toEqual(['second', 'first']);
+    store.applyFrame(frame({ [path]: { id: 'first', state: 'normal' } }));
+    expect(mob.position).toBeUndefined();
+    expect(mob.active).toBe(true);
+    expect(mob.quieted).toBe(false);
   });
 
   it('aggregates v2 MOB notification paths and exposes their ids for recovery', () => {
@@ -396,6 +436,35 @@ describe('MobStore', () => {
     expect(() => mob.trigger({ epochMs: Number.NaN })).toThrow('Invalid man-overboard mark');
     expect(mob.active).toBe(false);
   });
+
+  it('preserves a no-fix press through confirmation without borrowing another mark or a later GPS fix', () => {
+    const { store, mob, clock } = setup();
+    const press = mob.capturePress();
+    const at = clock.now;
+    clock.now += 5000;
+    store.applyFrame(
+      frame({
+        'navigation.position': BOAT,
+        'notifications.mob.other': { state: 'emergency', position: { latitude: 1, longitude: 2 } },
+      }),
+    );
+    mob.trigger(press);
+    expect(mob.markEpochMs).toBe(at);
+    expect(mob.position).toBeUndefined();
+    expect(mob.distanceMeters).toBeUndefined();
+    mob.cancel();
+    expect(mob.position).toEqual({ latitude: 1, longitude: 2 });
+  });
+
+  it.each(['2025-01-01', '2099-01-01T12:00:00Z'])(
+    'rejects an unreliable remote mark time %s',
+    (createdAt) => {
+      const { store, mob } = setup();
+      store.applyFrame(frame({ 'notifications.mob': { state: 'emergency', createdAt } }));
+      expect(mob.markEpochMs).toBeUndefined();
+      expect(mob.elapsedSeconds).toBeUndefined();
+    },
+  );
 
   it('prefers the local mark over a remote position', () => {
     const { store, mob } = setup();

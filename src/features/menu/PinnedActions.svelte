@@ -8,13 +8,7 @@ import {
   rootFontPx,
   Toast,
 } from '$shared/lib';
-import {
-  AnchoredMenu,
-  createMenuFocusMachine,
-  initializeMenuFocus,
-  TransientNote,
-  UnavailableHint,
-} from '$shared/ui';
+import { AnchoredMenu, createMenuFocusMachine, TransientNote, UnavailableHint } from '$shared/ui';
 import MenuItemCount from './MenuItemCount.svelte';
 import MenuItemIcon from './MenuItemIcon.svelte';
 import { blockedReason, itemBlocked, type MenuItem } from './menu-item';
@@ -186,6 +180,7 @@ $effect(() => {
         aria-controls={moreOpen ? 'bar-more-menu' : undefined}
         aria-label={`More actions (${split.overflow.length})`}
         title="More actions"
+        onkeydown={(event) => machine.handleTrigger(event, () => (moreOpen = true))}
         onclick={() => (moreOpen = !moreOpen)}
       >
         <span class="tile-icon"><Ellipsis size={18} aria-hidden="true" /></span>
@@ -208,7 +203,7 @@ $effect(() => {
         preferredPlacement="above"
         anchorAlign="end"
         bind:surfaceRef={moreSurface}
-        onPositioned={() => initializeMenuFocus(moreSurface, true)}
+        onPositioned={machine.positioned}
         onKeydown={machine.handleKeydown}
         onFocusLeft={() => machine.close()}
       >

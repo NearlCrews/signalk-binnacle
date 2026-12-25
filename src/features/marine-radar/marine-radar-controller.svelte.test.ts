@@ -1017,3 +1017,267 @@ describe('ARPA targets polling', () => {
     }
   });
 });
+
+describe('radar recovery', () => {
+  let available: boolean;
+  let controller: ReturnType<typeof makeController>;
+  const transmitting = makeRadar({ status: 'transmit' });
+  const failed = () => new Response('', { status: 503 });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    available = true;
+    controller = makeController({ origin: 'http://pi', radarAvailable: () => available });
+  });
+
+  afterEach(async () => {
+    await controller.dispose();
+    vi.useRealTimers();
+  });
+
+  async function showOverlay() {
+    controller.layer.setVisible(fakeOverlayContext(createFakeMap()), true);
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  it('accepts a slow target response once and expires it independently of subsequent polls', async () => {
+    let polls = 0;
+    let release: ((response: Response) => void) | undefined;
+    stubArpaFetch(
+      () => {
+        polls += 1;
+        return new Promise<Response>((resolve) => {
+          release = resolve;
+        });
+      },
+      { radars: [transmitting] },
+    );
+    await controller.start();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(polls).toBe(1);
+    release?.(jsonResponse([wireArpaTarget]));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(polls).toBe(2);
+    expect(controller.store.collisionContacts).toHaveLength(1);
+    available = false;
+    await vi.advanceTimersByTimeAsync(9999);
+    expect(controller.store.collisionContacts).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(controller.store.collisionContacts).toHaveLength(0);
+    release?.(jsonResponse([wireArpaTarget]));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.store.collisionContacts).toHaveLength(0);
+  });
+
+  it('restores a closed stream and stopped contacts after standby is rejected', async () => {
+    let release: ((response: Response) => void) | undefined;
+    stubArpaFetch(() => jsonResponse([wireArpaTarget]), {
+      radars: [transmitting],
+      capabilities: gainCapabilities,
+      controls: () => jsonResponse({ power: { value: 2 } }),
+      rest: () =>
+        new Promise<Response>((resolve) => {
+          release = resolve;
+        }),
+    });
+    await controller.start();
+    await showOverlay();
+    expect(controller.store.collisionContacts).toHaveLength(1);
+    const write = controller.setPower('standby');
+    const report = workerMock.open.mock.calls[0]?.[6] as (status: string) => void;
+    report('closed');
+    expect(controller.store.status).toBe('paused');
+    await controller.refresh();
+    expect(controller.store.operationalStatus).toBe('standby');
+    expect(controller.store.collisionContacts).toHaveLength(0);
+    expect(workerMock.open).toHaveBeenCalledOnce();
+    release?.(failed());
+    expect(await write).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.store.operationalStatus).toBe('transmit');
+    expect(controller.store.collisionContacts).toHaveLength(1);
+    expect(workerMock.open).toHaveBeenCalledTimes(2);
+  });
+
+  it('serializes power writes and rolls both failures back to the last confirmed state', async () => {
+    let release: ((response: Response) => void) | undefined;
+    let writes = 0;
+    stubArpaFetch(() => jsonResponse([]), {
+      radars: [transmitting],
+      controls: () => jsonResponse({}),
+      capabilities: gainCapabilities,
+      rest: () => {
+        writes += 1;
+        if (writes > 1) return failed();
+        return new Promise<Response>((resolve) => {
+          release = resolve;
+        });
+      },
+    });
+    await controller.start();
+    const standby = controller.setPower('standby');
+    const transmit = controller.setPower('transmit');
+    expect(writes).toBe(1);
+    release?.(failed());
+    expect(await Promise.all([standby, transmit])).toEqual([false, false]);
+    expect(writes).toBe(2);
+    expect(controller.store.operationalStatus).toBe('transmit');
+    expect(controller.store.pendingControls.power).toBeUndefined();
+  });
+
+  it('does not signal a superseded transmit, but remembers it if the next request fails', async () => {
+    let writes = 0;
+    stubArpaFetch(() => jsonResponse([]), {
+      radars: [fakeRadar],
+      controls: () => jsonResponse({}),
+      capabilities: gainCapabilities,
+      rest: () => (++writes === 1 ? jsonResponse({}) : failed()),
+    });
+    await controller.start();
+    const transmit = controller.setPower('transmit');
+    const standby = controller.setPower('standby');
+    expect(await Promise.all([transmit, standby])).toEqual([false, false]);
+    expect(controller.store.operationalStatus).toBe('transmit');
+    expect(controller.store.selected?.status).toBe('transmit');
+  });
+
+  it('keeps the selected radar, stream, contacts and capabilities during transient refresh failures', async () => {
+    const b = makeRadar({ id: 'b', status: 'transmit' });
+    let phase = 0;
+    stubArpaFetch(() => jsonResponse([wireArpaTarget]), {
+      radars: () =>
+        phase === 1
+          ? failed()
+          : jsonResponse([fakeRadar, phase === 2 ? { ...b, status: undefined } : b]),
+      capabilities: () => (phase === 2 ? failed() : gainCapabilities()),
+      controls: () => (phase === 2 ? failed() : jsonResponse({})),
+    });
+    await controller.start();
+    controller.selectRadar('b');
+    await showOverlay();
+    expect(controller.store.capabilities[0]?.dialect).toBe('native');
+    for (phase of [1, 2]) {
+      await controller.refresh();
+      expect(controller.store.selectedId).toBe('b');
+      expect(controller.store.operationalStatus).toBe('transmit');
+      expect(controller.store.collisionContacts[0]?.id).toBe('radar:b:7');
+      expect(controller.store.capabilities[0]?.dialect).toBe('native');
+      expect(workerMock.close).not.toHaveBeenCalled();
+    }
+  });
+
+  it('keeps a listed 3.4 radar when only its endpoints are unreachable', async () => {
+    let failB = false;
+    stubArpaFetch(() => jsonResponse([wireArpaTarget]), {
+      radars: () => jsonResponse({ version: '3.4.0', radars: { a: {}, b: {} } }),
+      capabilities: (url) =>
+        failB && url.includes('/b/')
+          ? failed()
+          : jsonResponse({
+              spokesPerRevolution: 2048,
+              maxSpokeLength: 1024,
+              controls: { gain: { name: 'Gain', dataType: 'number' } },
+            }),
+      controls: (url) =>
+        failB && url.includes('/b/') ? failed() : jsonResponse({ status: { value: 2 } }),
+    });
+    await controller.start();
+    expect(controller.store.radars[1]?.status).toBe('transmit');
+    controller.selectRadar('b');
+    await showOverlay();
+    failB = true;
+    await controller.refresh();
+    expect(controller.store.selectedId).toBe('b');
+    expect(controller.store.capabilities[0]?.dialect).toBe('native');
+    expect(controller.store.collisionContacts[0]?.id).toBe('radar:b:7');
+    expect(workerMock.close).not.toHaveBeenCalled();
+  });
+
+  it('retrieves the clamped value after echo grace even with control polling off', async () => {
+    let gain = 50;
+    stubRadarFetch({
+      radars: [fakeRadar],
+      capabilities: gainCapabilities,
+      controls: () => jsonResponse({ gain: { value: gain } }),
+    });
+    await controller.start();
+    await controller.setControl('gain', { value: 85 });
+    gain = 80;
+    controller.applyControlDelta('radars.a.controls.gain', gain);
+    expect(controller.store.controlValues.gain).toBe(85);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(controller.store.controlValues.gain).toBe(80);
+    expect(controller.store.controlAuto.gain).toBeUndefined();
+  });
+
+  it('retires echo grace for both gain and power before loading another radar', async () => {
+    stubRadarFetch({
+      radars: [fakeRadar, makeRadar({ id: 'b' })],
+      capabilities: gainCapabilities,
+      controls: (url) =>
+        jsonResponse(url.includes('/b/') ? { gain: { value: 40 }, power: { value: 2 } } : {}),
+    });
+    await controller.start();
+    await controller.setControl('gain', { value: 85 });
+    await controller.setPower('standby');
+    controller.selectRadar('b');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.store.controlValues.gain).toBe(40);
+    expect(controller.store.operationalStatus).toBe('transmit');
+  });
+
+  it('preserves newer gain and power deltas while applying other fields from a slow poll', async () => {
+    let release: ((response: Response) => void) | undefined;
+    let loaded = false;
+    stubRadarFetch({
+      radars: [fakeRadar],
+      controls: () =>
+        loaded
+          ? new Promise<Response>((resolve) => {
+              release = resolve;
+            })
+          : jsonResponse({}),
+    });
+    await controller.start();
+    loaded = true;
+    controller.setPolling(true);
+    controller.applyControlDelta('radars.a.controls.gain', 60);
+    controller.applyControlDelta('radars.a.controls.status', 'transmit');
+    release?.(jsonResponse({ gain: { value: 30 }, sea: { value: 25 }, power: { value: 1 } }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.store.controlValues.gain).toBe(60);
+    expect(controller.store.controlValues.sea).toBe(25);
+    expect(controller.store.operationalStatus).toBe('transmit');
+  });
+
+  it('clears the old echo and freshness before a discovery-driven change finishes loading', async () => {
+    let changing = false;
+    let release: ((response: Response) => void) | undefined;
+    stubRadarFetch({
+      radars: () => jsonResponse([changing ? { ...transmitting, id: 'b' } : transmitting]),
+      capabilities: () =>
+        changing
+          ? new Promise<Response>((resolve) => {
+              release = resolve;
+            })
+          : gainCapabilities(),
+    });
+    await controller.start();
+    await showOverlay();
+    const clear = vi.spyOn(controller.layer, 'clearFrame');
+    controller.store.setStatus('live');
+    controller.store.lastSpokeAt = Date.now();
+    changing = true;
+    const refresh = controller.refresh();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(controller.store.selectedId).toBe('b');
+    expect(controller.store.status).toBe('paused');
+    expect(clear).toHaveBeenCalled();
+    expect(controller.store.lastSpokeAt).toBeUndefined();
+    release?.(gainCapabilities());
+    await refresh;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(workerMock.open).toHaveBeenCalledTimes(2);
+    expect(controller.store.status).toBe('connecting');
+  });
+});

@@ -28,7 +28,7 @@ export interface ActiveNotification {
   // anything leaves the audible default to the consumer, while an explicit [] or ['visual'] is a
   // deliberate request to stay quiet.
   method?: NotificationMethod[];
-  // The store's quiet-to-sounding counter for this path. A consumer re-articulates an alarm on an
+  // The store's activation counter for this path. A consumer re-articulates an alarm on an
   // increase, so a second raise of an already-sounding condition is heard.
   activation: number;
   // ISO 8601, from the value's createdAt when the producer included it.
@@ -106,17 +106,10 @@ export class NotificationsStore {
     return this.#store.notificationsVersion;
   }
 
-  // Passthrough to the mirror's snapshot reconcile, so a controller holding this entity does not
-  // also need the raw SignalKStore.
-  reconcile(paths: ReadonlySet<string>, snapshotEpoch: number): void {
-    this.#store.reconcileNotifications(paths, snapshotEpoch);
-  }
-
-  // The richer reconcile for a v2 id-keyed snapshot: the deletion pass first, then each snapshot
-  // value restored or repaired in place, so an alarm raised, silenced, or acknowledged during the
-  // outage comes back actionable (with its id) instead of as a bare path.
+  // Both snapshot APIs restore alarms raised or changed during the outage. A concurrent
+  // streamed update takes precedence in both the deletion and the restoration passes.
   reconcileWithValues(
-    entries: ReadonlyMap<string, Record<string, unknown>>,
+    entries: ReadonlyMap<string, Record<string, unknown> | readonly Record<string, unknown>[]>,
     snapshotEpoch: number,
   ): void {
     this.#store.reconcileNotifications(new Set(entries.keys()), snapshotEpoch);

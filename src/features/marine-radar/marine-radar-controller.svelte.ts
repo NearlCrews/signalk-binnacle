@@ -25,6 +25,7 @@ import type { RadarFrame } from './radar-frame-core';
 import { radarFlushHz } from './radar-limits';
 import { fetchRadarTargets } from './radar-targets';
 import {
+  POWER_CONTROL_IDS,
   POWER_PENDING_KEY,
   type RadarAreaDraft,
   type RadarControlEntry,
@@ -61,6 +62,7 @@ const STALE_MS = 5000;
 const STALE_ESCALATE_MS = 4 * STALE_MS;
 
 interface ControlSnapshot {
+  power?: RadarStatus;
   entryExists: boolean;
   entry?: RadarControlEntry;
   valueExists: boolean;
@@ -70,7 +72,9 @@ interface ControlSnapshot {
 }
 
 type QueuedPayload =
-  { kind: 'scalar'; value: ControlWrite } | { kind: 'structured'; value: RadarStructuredValue };
+  | { kind: 'power'; value: RadarStatus }
+  | { kind: 'scalar'; value: ControlWrite }
+  | { kind: 'structured'; value: RadarStructuredValue };
 
 interface QueuedControlWrite {
   payload: QueuedPayload;
@@ -109,7 +113,8 @@ export function createMarineRadarController(deps: MarineRadarDeps) {
   let pollTimer: ReturnType<typeof setInterval> | undefined;
   let arpaTimer: ReturnType<typeof setInterval> | undefined;
   let arpaGeneration = 0;
-  let arpaLastOkAt = 0;
+  let arpaInFlight = false;
+  let arpaExpiry: ReturnType<typeof setTimeout> | undefined;
   // Set when the endpoint answered that it will never serve targets for this radar (a provider
   // without an ARPA tracker), so the poll goes dormant instead of retrying every cadence. A
   // rediscovery or radar switch re-probes.
@@ -122,39 +127,43 @@ export function createMarineRadarController(deps: MarineRadarDeps) {
   let streamGeneration = 0;
   let streamLifecycle = Promise.resolve();
   let streamRadarId: string | undefined;
-  const echoGrace = new Map<string, number>();
   const controlWriteQueues = new Map<string, ControlWriteQueue>();
-  const writeGenerations = new Map<string, number>();
+  const echoGrace = new Map<string, ReturnType<typeof setTimeout>>();
+  const controlRevisions = new Map<string, number>();
+  let revision = 0;
+
+  function controlKey(id: string): string {
+    return POWER_CONTROL_IDS.has(id) ? POWER_PENDING_KEY : id;
+  }
+
+  function clearEchoGrace(): void {
+    for (const timer of echoGrace.values()) clearTimeout(timer);
+    echoGrace.clear();
+  }
 
   function markEchoGrace(id: string): void {
-    echoGrace.set(id, Date.now() + ECHO_GRACE_MS);
+    controlRevisions.set(id, ++revision);
+    clearTimeout(echoGrace.get(id));
+    echoGrace.set(
+      id,
+      setTimeout(() => {
+        echoGrace.delete(id);
+        controlRevisions.set(id, ++revision);
+        // Even with the panel closed, pick up a clamp or a remote change suppressed as an echo.
+        const radar = store.selected;
+        if (radar && !store.pendingControls[id])
+          void hydrateControls(radar.id, selectionGeneration);
+      }, ECHO_GRACE_MS),
+    );
   }
 
   function pendingIds(): Set<string> {
-    const now = Date.now();
-    const live = new Set(
-      Object.entries(store.pendingControls)
-        .filter(([, active]) => active)
-        .map(([id]) => id),
-    );
-    for (const [id, expiry] of echoGrace) {
-      if (expiry > now) live.add(id);
-      else echoGrace.delete(id);
-    }
-    return live;
+    return new Set([...Object.keys(store.pendingControls), ...echoGrace.keys()]);
   }
 
   function clearReopen(): void {
     if (reopenTimer) clearTimeout(reopenTimer);
     reopenTimer = undefined;
-  }
-
-  // A selection change retires the whole backoff, timer and attempt count together. Distinct from
-  // clearReopen alone: closeStream and dispose cancel the timer but keep the attempt count, which
-  // the stale-escalation reopen still owes its delay to.
-  function retireReopenBackoff(): void {
-    clearReopen();
-    reopenAttempt = 0;
   }
 
   function shouldStream(): boolean {
@@ -198,12 +207,18 @@ export function createMarineRadarController(deps: MarineRadarDeps) {
   }
 
   async function hydrateControls(radarId: string, generation: number): Promise<void> {
+    const started = ++revision;
     const controls = await fetchRadarControls(deps.origin, deps.getToken(), radarId);
     if (disposed || generation !== selectionGeneration || store.selectedId !== radarId || !controls)
       return;
-    // A poll can be the first place another station's standby or transmit shows up, and the stream
-    // must follow it: standby closes and clears the picture, transmit opens.
-    if (store.reconcile(controls, pendingIds())) void syncStreamLifecycle();
+    // Keep a newer stream delta or poll, without losing unrelated fields from this snapshot.
+    const skip = pendingIds();
+    for (const id of Object.keys(controls)) {
+      const key = controlKey(id);
+      if ((controlRevisions.get(key) ?? 0) > started) skip.add(key);
+      else controlRevisions.set(key, started);
+    }
+    if (store.reconcile(controls, skip)) void syncStreamLifecycle();
   }
 
   function setPolling(active: boolean): void {
@@ -237,18 +252,21 @@ export function createMarineRadarController(deps: MarineRadarDeps) {
 
   async function pollArpaTargets(): Promise<void> {
     const radar = store.selected;
-    if (!radar || !shouldPollArpa()) return;
-    const generation = ++arpaGeneration;
+    if (!radar || arpaInFlight || !shouldPollArpa()) return;
+    const generation = arpaGeneration;
+    arpaInFlight = true;
     const outcome = await fetchRadarTargets(deps.origin, deps.getToken(), radar.id);
     if (disposed || generation !== arpaGeneration || store.selectedId !== radar.id) return;
+    arpaInFlight = false;
+    if (!shouldPollArpa()) return;
     if (outcome.kind === 'ok') {
-      arpaLastOkAt = Date.now();
+      // Contact expiry is independent of the next request, even if polling is blocked or slow.
+      clearTimeout(arpaExpiry);
+      arpaExpiry = setTimeout(() => store.clearArpaTargets(), ARPA_HOLD_MS);
       store.setArpaTargets(radar.id, outcome.targets);
     } else if (outcome.kind === 'unsupported') {
       arpaUnsupported = true;
       syncArpaPolling();
-    } else if (Date.now() - arpaLastOkAt > ARPA_HOLD_MS) {
-      store.clearArpaTargets();
     }
   }
 
@@ -259,6 +277,12 @@ export function createMarineRadarController(deps: MarineRadarDeps) {
       void pollArpaTargets();
       return;
     }
+    stopArpaPolling();
+  }
+
+  function stopArpaPolling(): void {
+    clearTimeout(arpaExpiry);
+    arpaInFlight = false;
     if (arpaTimer) clearInterval(arpaTimer);
     arpaTimer = undefined;
     // Invalidate any in-flight poll: a late response landing after standby or a radar switch must
@@ -308,6 +332,7 @@ export function createMarineRadarController(deps: MarineRadarDeps) {
     const generation = ++streamGeneration;
     streamRadarId = radar.id;
     streamStartedAt = Date.now();
+    store.lastSpokeAt = undefined;
     store.setStatus('connecting');
     let url: string;
     try {
@@ -346,7 +371,9 @@ export function createMarineRadarController(deps: MarineRadarDeps) {
           if (status === 'open') store.setStatus('waiting');
           else {
             streamGeneration += 1;
+            streamRadarId = undefined;
             streamStartedAt = undefined;
+            store.setStatus('paused');
             if (liveFrame) activeWorker.recycle(liveFrame.buffer);
             liveFrame = undefined;
             layer.clearFrame();
@@ -375,11 +402,13 @@ export function createMarineRadarController(deps: MarineRadarDeps) {
     // and visibility), so the targets poll follows the same transitions without its own wiring.
     // It is synchronous and independent of the stream's close-open serialization below.
     syncArpaPolling();
+    const epoch = selectionEpoch;
     // Serialize close and open transitions. A slow worker.close must finish before a visibility or
     // control change can reopen the same worker, or its late continuation can close the new socket.
     streamLifecycle = streamLifecycle
       .catch(() => undefined)
       .then(async () => {
+        if (epoch !== selectionEpoch) return;
         if (shouldStream()) await openSelectedStream();
         else await closeStream(store.selected ? 'paused' : 'idle');
       });
@@ -398,18 +427,20 @@ export function createMarineRadarController(deps: MarineRadarDeps) {
       hydrateControls(radar.id, generation),
     ]);
     if (disposed || generation !== selectionGeneration || store.selectedId !== radar.id) return;
-    store.setCapabilities(caps?.controls ?? capabilitiesFromControls(radar));
+    if (caps || store.capabilities.length === 0)
+      store.setCapabilities(caps?.controls ?? capabilitiesFromControls(radar));
     await syncStreamLifecycle();
   }
 
   async function refresh(): Promise<void> {
     if (disposed) return;
     const generation = ++discoveryGeneration;
+    const started = revision;
     // A rediscovery re-probes the targets endpoint: a provider restarted with its tracker enabled
     // should start feeding contacts without a radar switch.
     arpaUnsupported = false;
     if (!deps.radarAvailable()) {
-      if (store.selectedId !== undefined) selectionEpoch += 1;
+      if (store.selectedId !== undefined) retireSelection();
       store.setAvailability('absent');
       store.setDiscovered([]);
       await syncStreamLifecycle();
@@ -420,25 +451,43 @@ export function createMarineRadarController(deps: MarineRadarDeps) {
     if (disposed || generation !== discoveryGeneration) return;
     const priorSelectedId = store.selectedId;
     store.setAvailability(result.availability, result.detail);
-    store.setDiscovered(result.radars);
-    if (store.selectedId !== priorSelectedId) {
-      selectionEpoch += 1;
-      // A discovery-driven selection change retires the previous radar's reconnect backoff the same
-      // way selectRadar does, so the new radar's stream is not held behind a stale timer.
-      retireReopenBackoff();
+    if (result.availability === 'unreachable') return;
+    // A sibling's successful manifest can make discovery available while our own times out.
+    for (const radar of store.radars) {
+      if (result.unreachableIds?.includes(radar.id)) result.radars.push(radar);
     }
+    store.setDiscovered(
+      result.radars,
+      echoGrace.has(POWER_PENDING_KEY) || (controlRevisions.get(POWER_PENDING_KEY) ?? 0) > started,
+    );
+    if (store.selectedId !== priorSelectedId) retireSelection();
     if (result.availability === 'auth-required') store.setControlsForbidden(true);
     await loadSelected();
   }
 
-  function selectRadar(id: string): void {
-    if (id === store.selectedId) return;
+  // Retire the previous stream immediately, before a slow manifest can leave its chart
+  // picture, retry timer or target response attached to the next radar.
+  function retireSelection(): void {
     selectionEpoch += 1;
-    retireReopenBackoff();
+    clearEchoGrace();
+    controlRevisions.clear();
+    clearReopen();
+    reopenAttempt = 0;
+    stopArpaPolling();
     arpaUnsupported = false;
-    arpaLastOkAt = 0;
-    store.select(id);
+    streamGeneration += 1;
+    streamRadarId = undefined;
+    streamStartedAt = undefined;
+    store.lastSpokeAt = undefined;
+    store.setStatus('paused');
     layer.clearFrame();
+    if (worker) streamLifecycle = streamLifecycle.catch(() => undefined).then(() => closeStream());
+  }
+
+  function selectRadar(id: string): void {
+    if (disposed || id === store.selectedId || !store.radars.some((r) => r.id === id)) return;
+    store.select(id);
+    retireSelection();
     void loadSelected();
   }
 
@@ -452,6 +501,7 @@ export function createMarineRadarController(deps: MarineRadarDeps) {
   function snapshotControl(controlId: string): ControlSnapshot {
     const entry = store.controlEntries[controlId];
     return {
+      power: store.operationalStatus,
       entryExists: Object.hasOwn(store.controlEntries, controlId),
       entry: entry ? { ...entry } : undefined,
       valueExists: Object.hasOwn(store.controlValues, controlId),
@@ -462,6 +512,10 @@ export function createMarineRadarController(deps: MarineRadarDeps) {
   }
 
   function restoreControl(controlId: string, snapshot: ControlSnapshot): void {
+    if (controlId === POWER_PENDING_KEY) {
+      store.setOperationalStatus(snapshot.power);
+      return;
+    }
     if (snapshot.entryExists && snapshot.entry) store.setControlEntry(controlId, snapshot.entry);
     else store.deleteControlEntry(controlId);
     if (snapshot.valueExists && snapshot.value !== undefined)
@@ -507,26 +561,19 @@ export function createMarineRadarController(deps: MarineRadarDeps) {
       }
       const current = queue.queued;
       queue.queued = undefined;
+      const args = [deps.origin, deps.getToken(), queue.radarId] as const;
+      const { payload } = current;
       const result =
-        current.payload.kind === 'structured'
-          ? await writeStructuredControl(
-              deps.origin,
-              deps.getToken(),
-              queue.radarId,
-              queue.controlId,
-              current.payload.value,
-            )
-          : await writeControl(
-              deps.origin,
-              deps.getToken(),
-              queue.radarId,
-              queue.controlId,
-              current.payload.value,
-            );
+        payload.kind === 'power'
+          ? await setPowerRequest(...args, payload.value)
+          : payload.kind === 'structured'
+            ? await writeStructuredControl(...args, queue.controlId, payload.value)
+            : await writeControl(...args, queue.controlId, payload.value);
       const stillSelected =
         !disposed && queue.selectionEpoch === selectionEpoch && store.selectedId === queue.radarId;
       if (stillSelected && result.ok) {
         queue.accepted = current.desired;
+        if (payload.kind === 'power' && store.selected) store.selected.status = payload.value;
         store.setControlsForbidden(false);
       } else if (stillSelected && (result.status === 401 || result.status === 403)) {
         const superseded = queue.queued as QueuedControlWrite | undefined;
@@ -646,32 +693,21 @@ export function createMarineRadarController(deps: MarineRadarDeps) {
 
   async function setPower(status: RadarStatus): Promise<boolean> {
     const radar = store.selected;
-    if (!radar) return false;
-    const generation = (writeGenerations.get(POWER_PENDING_KEY) ?? 0) + 1;
-    writeGenerations.set(POWER_PENDING_KEY, generation);
-    const selectionEpochAtStart = selectionEpoch;
-    const prior = store.operationalStatus;
+    if (!radar || disposed) return false;
+    const epoch = selectionEpoch;
+    const accepted = snapshotControl(POWER_PENDING_KEY);
     store.setOperationalStatus(status);
-    store.setControlPending(POWER_PENDING_KEY, true);
-    store.setControlError(POWER_PENDING_KEY);
-    const result = await setPowerRequest(deps.origin, deps.getToken(), radar.id, status);
-    if (
-      writeGenerations.get(POWER_PENDING_KEY) !== generation ||
-      selectionEpochAtStart !== selectionEpoch ||
-      store.selectedId !== radar.id
-    )
+    const ok = await enqueueControlWrite(radar.id, POWER_PENDING_KEY, accepted, {
+      kind: 'power',
+      value: status,
+    });
+    // A visibility change or socket close during standby may have stopped the stream. A
+    // rejected request must restore the accepted state's stream and contacts too.
+    if (disposed || epoch !== selectionEpoch || store.pendingControls[POWER_PENDING_KEY])
       return false;
-    store.setControlPending(POWER_PENDING_KEY, false);
-    markEchoGrace(POWER_PENDING_KEY);
-    if (!result.ok) {
-      store.setOperationalStatus(prior);
-      if (result.status === 401 || result.status === 403) store.setControlsForbidden(true);
-      store.setControlError(POWER_PENDING_KEY, errorMessage(result.status));
-      return false;
-    }
-    store.setControlsForbidden(false);
     await syncStreamLifecycle();
-    return true;
+    // A superseded transmit must not reveal the overlay for a different selection or command.
+    return ok && !disposed && epoch === selectionEpoch && store.operationalStatus === status;
   }
 
   // Apply standard Signal K control deltas such as radars.navico.controls.gain, for every
@@ -715,6 +751,7 @@ export function createMarineRadarController(deps: MarineRadarDeps) {
     // resyncs the lifecycle; anything else would preempt an armed reconnect backoff. The
     // reconcile also keeps the discovery snapshot current, so a switch away and back seeds live
     // state.
+    controlRevisions.set(controlKey(controlId), ++revision);
     if (store.reconcile({ [controlId]: entry }, pendingIds())) void syncStreamLifecycle();
   }
 
@@ -733,6 +770,7 @@ export function createMarineRadarController(deps: MarineRadarDeps) {
     selectionGeneration += 1;
     streamGeneration += 1;
     setPolling(false);
+    clearEchoGrace();
     clearReopen();
     if (staleTimer) clearInterval(staleTimer);
     staleTimer = undefined;

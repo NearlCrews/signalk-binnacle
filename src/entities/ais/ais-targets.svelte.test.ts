@@ -35,6 +35,46 @@ describe('AisTargets', () => {
     expect(list[0].sogMps).toBe(1);
   });
 
+  it('rejects malformed motion, approach, and identity data while retaining the contact', () => {
+    const store = new SignalKStore();
+    const ais = new AisTargets(store);
+    store.applyFrame(
+      frame({
+        'vessels.bad': {
+          'navigation.position': { latitude: 1, longitude: 2 },
+          'navigation.speedOverGround': -1,
+          'navigation.courseOverGroundTrue': 90,
+          'navigation.headingTrue': -5,
+          'navigation.closestApproach': { distance: -1, timeTo: 6 },
+          'navigation.destination.eta': '2026',
+          name: 'x'.repeat(65),
+        },
+      }),
+    );
+    expect(ais.list()[0]).toMatchObject({
+      id: 'vessels.bad',
+      name: undefined,
+      sogMps: undefined,
+      cogRad: undefined,
+      headingRad: undefined,
+      cpaMeters: undefined,
+      tcpaSeconds: undefined,
+      destinationEtaMs: undefined,
+    });
+  });
+
+  it('expires an old anchored state when position updates alone continue', () => {
+    const store = new SignalKStore();
+    let now = 1000;
+    const ais = new AisTargets(store, () => now);
+    const fix = { 'navigation.position': { latitude: 1, longitude: 2 } };
+    store.applyFrame(frame({ 'vessels.a': { ...fix, 'navigation.state': 'anchored' } }, now));
+    expect(ais.list()[0].navigationState).toBe('anchored');
+    now += 600_000;
+    store.applyFrame(frame({ 'vessels.a': fix }, now));
+    expect(ais.list()[0].navigationState).toBeUndefined();
+  });
+
   it('skips targets without a position', () => {
     const store = new SignalKStore();
     const ais = new AisTargets(store);

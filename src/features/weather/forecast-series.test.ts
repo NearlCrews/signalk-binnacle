@@ -7,7 +7,7 @@ import {
   pickForecast,
   separateObservedConditions,
 } from './forecast-series';
-import type { PointConditions } from './signalk-weather';
+import { conditionsFromSignalK, type PointConditions } from './signalk-weather';
 
 const HOUR = 3_600_000;
 const kn = knotsToMetersPerSecond;
@@ -58,6 +58,23 @@ describe('mergeConditions', () => {
 });
 
 describe('separateObservedConditions', () => {
+  it('keeps the actual model time when an observation has only metadata', () => {
+    const cond = conditionsFromSignalK({ date: new Date(HOUR).toISOString() });
+    const free: PointConditions = {
+      timeMs: 0,
+      provenance: 'Open-Meteo',
+      windMs: 5,
+      precipitationMm: 1,
+      precipIsRate: true,
+    };
+    expect(separateObservedConditions(free, { observed: true, cond })).toEqual({
+      current: free,
+      model: undefined,
+    });
+    expect(separateObservedConditions(undefined, { observed: true, cond }).current).toBeUndefined();
+    expect(mergeConditions(free, { ...cond, windMs: 7 })?.precipIsRate).toBe(true);
+  });
+
   it('never labels model-filled fields as an observation', () => {
     const model: PointConditions = {
       timeMs: 0,
@@ -143,6 +160,56 @@ describe('pickForecast', () => {
 });
 
 describe('forecastRiskCues', () => {
+  it('never pairs fields from different sources, even when display times match', () => {
+    const gridRow = {
+      timeMs: 0,
+      gustMs: kn(26),
+      currentSpeedMs: 0.75,
+      currentDirectionRad: 0,
+      wavePeriodS: 4,
+    };
+    const provider = { timeMs: 0, windMs: kn(12), fromRad: 0, waveHeightM: 2 };
+    const merged = mergeConditions(gridRow, provider);
+    const oneSource = mergeConditions(
+      { ...gridRow, ...provider },
+      { timeMs: HOUR, pressurePa: 100000 },
+    );
+    if (!merged || !oneSource) throw new Error('Expected merged rows');
+    const rows = forecastRiskCues([merged, oneSource]);
+    expect(rows[0].riskCues).toBeUndefined();
+    expect(rows[1].riskCues).toEqual(['Squall risk', 'Steep seas', 'Wind against current']);
+  });
+
+  it('uses the actual pressure sample times and skips pressure source switches', () => {
+    const first = mergeConditions({ timeMs: 0, pressurePa: 101000 }, { timeMs: HOUR, windMs: 3 });
+    const next = mergeConditions(
+      { timeMs: 3 * HOUR, pressurePa: 100800 },
+      { timeMs: 2 * HOUR, windMs: 4 },
+    );
+    if (!first || !next) throw new Error('Expected merged rows');
+    const rows = forecastRiskCues([
+      first,
+      next,
+      { timeMs: 3 * HOUR, pressurePa: 100600, provenance: 'provider' },
+    ]);
+    expect(rows.every((row) => !row.riskCues)).toBe(true);
+    const last = mergeConditions(
+      { timeMs: 6 * HOUR, pressurePa: 100100 },
+      { timeMs: 8 * HOUR, windMs: 4 },
+    );
+    if (!last) throw new Error('Expected a merged row');
+    expect(forecastRiskCues([next, last])[1].riskCues).toEqual(['Rapid pressure fall']);
+  });
+
+  it('distinguishes low visibility from fog and short steep chop from higher seas', () => {
+    const rows = forecastRiskCues([
+      { timeMs: 0, visibilityM: 600 },
+      { timeMs: HOUR, visibilityM: 600, weatherCode: 45 },
+      { timeMs: 2 * HOUR, waveHeightM: 0.3, wavePeriodS: 1.9 },
+    ]);
+    expect(rows.map((row) => row.riskCues)).toEqual([['Low visibility'], ['Fog'], ['Steep chop']]);
+  });
+
   it('adds deterministic wind, visibility, pressure, sea-state, and current cues', () => {
     const rows = forecastRiskCues([
       { timeMs: 0, windMs: 18, pressurePa: 101_000 },
@@ -158,7 +225,7 @@ describe('forecastRiskCues', () => {
     expect(rows[0].riskCues).toEqual(['Gale-force wind']);
     expect(rows[1].riskCues).toEqual([
       'Storm-force wind',
-      'Dense fog',
+      'Low visibility',
       'Rough seas',
       'Strong current',
       'Rapid pressure fall',
@@ -186,8 +253,8 @@ describe('forecastRiskCues', () => {
       { timeMs: 0, visibilityM: 4000, weatherCode: 45 },
       { timeMs: HOUR, visibilityM: 4000, weatherCode: 48 },
     ]);
-    expect(rows[0].riskCues).toEqual(['Dense fog']);
-    expect(rows[1].riskCues).toEqual(['Dense fog']);
+    expect(rows[0].riskCues).toEqual(['Fog']);
+    expect(rows[1].riskCues).toEqual(['Fog']);
   });
 
   it('flags squall risk only when the gust ratio and the gust floor both hold', () => {

@@ -42,6 +42,15 @@ describe('buildNotification', () => {
     );
   });
 
+  it('does not imply risk is clear when the contact became unassessable', () => {
+    const message = buildNotification({
+      contacts: [],
+      worst: 'clear',
+      unassessed: [{ ...contact(), reason: 'motion-unknown' }],
+    }).message;
+    expect(message).toContain('could not be assessed');
+  });
+
   it('names an unnamed contact by its MMSI, not the raw context urn', () => {
     const a: Assessment = {
       contacts: [contact({ name: undefined })],
@@ -76,6 +85,23 @@ describe('CollisionNotifier', () => {
       path: NOTIFICATION_PATH,
       value: expect.objectContaining({ state: 'alarm' }),
     });
+  });
+
+  it('announces a passed contact even within the same minute bucket', () => {
+    const messages: string[] = [];
+    const notifier = new CollisionNotifier({
+      publish: (_path, value) => {
+        messages.push(value.message);
+      },
+    });
+    for (const seconds of [8, -2])
+      notifier.update({
+        contacts: [contact({ tcpaSeconds: seconds, receding: seconds < 0 })],
+        worst: 'danger',
+        unassessed: [],
+      });
+    expect(messages).toHaveLength(2);
+    expect(messages[1]).toContain('TCPA Passed');
   });
 
   it('republishes with fresh numbers as the contact closes a coarse bucket', () => {

@@ -3,7 +3,6 @@ import type {
   InstrumentTrendDisplayKind,
 } from '$entities/instrument-trend';
 import {
-  CUBIC_METERS_TO_US_GALLONS,
   DEG_TO_RAD,
   metersToFeet,
   pressureUnit,
@@ -15,6 +14,8 @@ import {
   temperatureUnit,
   type UnitsProfile,
   type UnitsSelection,
+  volumeUnit,
+  volumeValue,
 } from '$shared/lib';
 
 // One series in epoch seconds and Signal K SI values. Null marks a gap.
@@ -60,9 +61,7 @@ function displayUnit(kind: InstrumentTrendDisplayKind, units: UnitsProfile): str
     case 'current':
       return 'A';
     case 'volume':
-      // The profile carries no volume category; the length family is the coarse imperial signal,
-      // the same read UnitsStore derives its mode from.
-      return units.length === 'ft' ? 'gal' : 'L';
+      return volumeUnit(units);
     case 'power':
       return 'W';
     case 'count':
@@ -95,10 +94,7 @@ function converter(
     case 'rate-of-turn':
       return (value) => value * RAD_TO_DEG * 60;
     case 'volume':
-      // Length family as the coarse imperial signal; see displayUnit's volume case.
-      return units.length === 'ft'
-        ? (value) => value * CUBIC_METERS_TO_US_GALLONS
-        : (value) => value * 1000;
+      return (value) => volumeValue(value, units);
     case 'voltage':
     case 'current':
     case 'power':
@@ -108,8 +104,7 @@ function converter(
 }
 
 // Whether a kind's imperial precision applies: decided by that kind's own resolved category unit,
-// so a mixed preset (feet with millibars) gets whole millibars, not inHg hundredths. Volume has no
-// category and follows the length family.
+// so a mixed preset (feet with millibars) gets whole millibars, not inHg hundredths.
 function usesImperialPrecision(kind: InstrumentTrendDisplayKind, units: UnitsProfile): boolean {
   switch (kind) {
     case 'depth':
@@ -119,7 +114,7 @@ function usesImperialPrecision(kind: InstrumentTrendDisplayKind, units: UnitsPro
     case 'temperature':
       return units.temperature === 'F';
     case 'volume':
-      return units.length === 'ft';
+      return volumeUnit(units) !== 'L';
     default:
       return false;
   }

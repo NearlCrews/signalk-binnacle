@@ -83,7 +83,7 @@ const sections = $derived(
   }),
 );
 
-let inspected = $state<Record<string, number>>({});
+const inspected = $state<Record<string, number>>({});
 
 function inspectIndex(section: Section): number {
   const requested = inspected[section.item.id];

@@ -1,5 +1,5 @@
 import {
-  hasControlCharacters,
+  cleanBoundedText,
   isFiniteNumber,
   isRecord,
   readBoundedJson,
@@ -7,8 +7,10 @@ import {
 } from '$shared/lib';
 import {
   authInit,
+  cleanResourceId,
   mutationResultFor,
   type ResourceMutationResult,
+  safeProviderId,
   sendJson,
 } from '$shared/signalk';
 
@@ -24,13 +26,11 @@ export const AUTOPILOTS_PATH = '/signalk/v2/api/vessels/self/autopilots';
 
 const MAX_AUTOPILOT_JSON_BYTES = 64 * 1024;
 const MAX_AUTOPILOT_DEVICES = 16;
-const MAX_AUTOPILOT_ID_LENGTH = 128;
 const MAX_AUTOPILOT_TEXT_LENGTH = 256;
 const MAX_AUTOPILOT_OPTION_ENTRIES = 32;
 // The server clamps a target write to [-PI, 2PI]; accept the same closed range on reads so a
 // malformed provider number can never reach the chip or the panel as a bearing.
 const MAX_TARGET_RADIANS = 2 * Math.PI;
-const MAGIC_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export type TackDirection = 'port' | 'starboard';
 
@@ -81,23 +81,12 @@ export interface AutopilotDiscovery {
 }
 
 function safeId(value: unknown): string | undefined {
-  return typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= MAX_AUTOPILOT_ID_LENGTH &&
-    !hasControlCharacters(value) &&
-    !MAGIC_OBJECT_KEYS.has(value)
-    ? value
-    : undefined;
+  const id = cleanResourceId(value);
+  return id && safeProviderId(id) ? id : undefined;
 }
 
 function boundedText(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > 0 &&
-    trimmed.length <= MAX_AUTOPILOT_TEXT_LENGTH &&
-    !hasControlCharacters(trimmed)
-    ? trimmed
-    : undefined;
+  return cleanBoundedText(value, MAX_AUTOPILOT_TEXT_LENGTH);
 }
 
 export async function discoverAutopilots(
@@ -136,7 +125,8 @@ export async function discoverAutopilots(
         isDefault: raw.isDefault === true,
       });
     }
-    return { devices, availability: devices.length > 0 ? 'available' : 'absent' };
+    if (devices.length > 0) return { devices, availability: 'available' };
+    return { devices, availability: entries.length === 0 ? 'absent' : 'unreachable' };
   } catch {
     return { devices: [], availability: 'unreachable' };
   }
@@ -155,7 +145,7 @@ function parseStateOptions(raw: unknown): AutopilotStateOption[] {
 
 function parseModes(raw: unknown): string[] {
   if (!Array.isArray(raw) || raw.length > MAX_AUTOPILOT_OPTION_ENTRIES) return [];
-  return raw.map((mode) => boundedText(mode)).filter((mode): mode is string => mode !== undefined);
+  return [...new Set(raw.map(boundedText).filter((mode) => mode !== undefined))];
 }
 
 function parseActions(raw: unknown): AutopilotActionOption[] {
@@ -170,8 +160,8 @@ function parseActions(raw: unknown): AutopilotActionOption[] {
   return out;
 }
 
-function cleanTargetRadians(value: unknown): number | null {
-  return isFiniteNumber(value) && Math.abs(value) <= MAX_TARGET_RADIANS ? value : null;
+export function cleanTargetRadians(value: unknown): number | null {
+  return isFiniteNumber(value) && value >= -Math.PI && value <= MAX_TARGET_RADIANS ? value : null;
 }
 
 // The current data and options for one device: GET /autopilots/{id}. Undefined on any failure,

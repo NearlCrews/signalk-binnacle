@@ -43,16 +43,25 @@ export function toGeoJsonFeature(name: string, points: readonly TrackPoint[]): G
   return featureFromSegments(name, pointSegments(points));
 }
 
+interface TrackMetadata {
+  distance?: number;
+  timespan?: number;
+  source?: string;
+  imported?: boolean;
+}
+
 // The segments-input counterpart to toGeoJsonFeature, for a saved track's own segments rather
 // than a flat point list carrying synthetic gap markers.
 export function toGeoJsonFeatureFromSegments(
   name: string,
   segments: readonly (readonly TrackPoint[])[],
+  metadata?: TrackMetadata,
 ): GeoJSON.Feature {
-  return featureFromSegments(
+  const feature = featureFromSegments(
     name,
     segments.filter((segment) => segment.length >= 2),
   );
+  return { ...feature, properties: { ...feature.properties, ...metadata } };
 }
 
 export function toGeoJsonString(name: string, points: readonly TrackPoint[]): string {
@@ -67,10 +76,11 @@ export function trackGeoJsonFilename(name: string): string {
 export function downloadGeoJsonFromSegments(
   name: string,
   segments: readonly (readonly TrackPoint[])[],
+  metadata?: TrackMetadata,
 ): void {
   downloadText(
     trackGeoJsonFilename(name),
-    JSON.stringify(toGeoJsonFeatureFromSegments(name, segments), null, 2),
+    JSON.stringify(toGeoJsonFeatureFromSegments(name, segments, metadata), null, 2),
     'application/geo+json',
   );
 }

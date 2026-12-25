@@ -99,6 +99,78 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('RegionsController', () => {
+  it('preserves the template name and rechecks storage and sources at submission', async () => {
+    const api = client();
+    const { controller, cleanup } = setup(api, { getMap: () => ({ fitBounds: vi.fn() }) as never });
+    controller.stats = { ...STATS, regionsFreeBytes: 1e12 };
+    controller.useRegionAsTemplate(region('Passage'));
+    await controller.prepareDownload();
+    expect(controller.namePrep).toBe(true);
+    expect(controller.regionName).toBe('Passage updated');
+    expect(api.geocode).not.toHaveBeenCalled();
+    controller.stats = { ...STATS, regionsFreeBytes: 1 };
+    await controller.saveRegion();
+    expect(api.postRegion).not.toHaveBeenCalled();
+    controller.stats = { ...STATS, regionsFreeBytes: 1e12 };
+    controller.toggleSource('basemap', false);
+    await controller.saveRegion();
+    expect(api.postRegion).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it('restarts reads on administrator recovery and drops an old clear receipt', async () => {
+    const pending = deferred<{ freedBytes: number; freedRows: number }>();
+    const api = client({ clearScrollCache: vi.fn(() => pending.promise) });
+    let admin = false;
+    const { controller, cleanup } = setup(api, { getAdminAccess: () => admin });
+    controller.start();
+    expect(api.getRegions).not.toHaveBeenCalled();
+    admin = true;
+    controller.syncClient();
+    expect(api.getRegions).toHaveBeenCalledOnce();
+    controller.armedDelete.arm('saved');
+    controller.ttlDays = 90;
+    const clearing = controller.clearScrollCache();
+    admin = false;
+    controller.syncClient();
+    pending.resolve({ freedBytes: 1, freedRows: 1 });
+    await clearing;
+    expect(controller.clearNote).toBeNull();
+    expect(controller.armedDelete.isArmed('saved')).toBe(false);
+    expect(controller.ttlDays).toBe(30);
+    expect(api.getCacheStats).toHaveBeenCalledOnce();
+    cleanup();
+  });
+
+  it('cancels naming on Back and ignores a late lookup', async () => {
+    const pending = deferred<string>();
+    const api = client({ geocode: vi.fn(() => pending.promise) });
+    const { controller, cleanup } = setup(api);
+    controller.startNewRegion();
+    controller.bbox = [-1, -1, 1, 1];
+    controller.stats = { ...STATS, regionsFreeBytes: 1e12 };
+    controller.selectedSources = ['basemap'];
+    const lookup = controller.prepareDownload();
+    expect(api.geocode).toHaveBeenCalledOnce();
+    controller.backToOfflineHome();
+    pending.resolve('Outdated');
+    await lookup;
+    expect(controller.namePrep).toBe(false);
+    expect(controller.regionName).toBe('');
+    expect(controller.submitting).toBe(false);
+    cleanup();
+  });
+
+  it('offers a retry when refreshing a finished download fails', async () => {
+    const api = client({ getRegions: vi.fn().mockRejectedValue(new Error('offline')) });
+    const { controller, cleanup } = setup(api);
+    controller.regions = [{ ...region('a'), status: 'downloading' }];
+    controller.pollRegion('a');
+    await vi.advanceTimersByTimeAsync(110);
+    expect(controller.regionPollError.a).toBe(true);
+    cleanup();
+  });
+
   it('cancels only the rectangle placement and restores the previous selected area', () => {
     const { controller, cleanup, draw } = setup(client());
     controller.startNewRegion();
@@ -420,6 +492,7 @@ describe('RegionsController', () => {
     const api = client();
     const { controller, cleanup } = setup(api);
     controller.bbox = [-1, -1, 1, 1];
+    controller.stats = { ...STATS, regionsFreeBytes: 1e12 };
     controller.selectedSources = ['basemap'];
 
     controller.setRegionName('x'.repeat(121));
@@ -441,6 +514,7 @@ describe('RegionsController', () => {
     });
     const { controller, cleanup } = setup(api);
     controller.bbox = [-1, -1, 1, 1];
+    controller.stats = { ...STATS, regionsFreeBytes: 1e12 };
     controller.selectedSources = ['basemap'];
     controller.regionName = 'Passage';
 

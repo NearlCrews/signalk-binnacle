@@ -92,9 +92,7 @@ describe('createMobController', () => {
     const frame = createFrameFactory();
     test.store.applyFrame(frame({ 'navigation.position': { latitude: 42, longitude: -83 } }));
     test.controller.onTrigger({ epochMs: 1, position: { latitude: 42.001, longitude: -83 } });
-    expect(test.controller.mobAlert).toBe(
-      'Man overboard. Mark is 000 degrees, 110 meters. Steer back to the mark.',
-    );
+    expect(test.controller.mobAlert).toBe('Man overboard. Mark is 000 degrees true, 110 meters.');
     const before = test.controller.mobAlert;
     test.store.applyFrame(frame({ 'navigation.position': { latitude: 42.00002, longitude: -83 } }));
     expect(test.controller.mobAlert).toBe(before);
@@ -123,7 +121,7 @@ describe('createMobController', () => {
         Object.fromEntries(
           Array.from({ length: 10 }, (_, index) => [
             `notifications.mob.mob-${index}`,
-            { state: 'emergency', id: `mob-${index}` },
+            { state: 'emergency', id: `mob-${index}`, status: { canClear: true } },
           ]),
         ),
       ),
@@ -181,6 +179,25 @@ describe('createMobController', () => {
     expect(test.publishDelta).toHaveBeenCalledTimes(3);
   });
 
+  it.each([undefined, false])(
+    'keeps an external MOB raised when canClear is %s',
+    async (canClear) => {
+      const test = setup();
+      test.store.applyFrame(
+        createFrameFactory()({
+          'notifications.mob': { state: 'emergency', id: 'remote', status: { canClear } },
+        }),
+      );
+      test.controller.onCancel();
+      await vi.waitFor(() =>
+        expect(test.controller.mobPublishWarning).toContain('could not be cleared'),
+      );
+      expect(test.publishDelta).not.toHaveBeenCalled();
+      expect(signalk.resolveNotification).not.toHaveBeenCalled();
+      expect(test.mob.active).toBe(true);
+    },
+  );
+
   it('does not clear a newer local mark after a remote resolve fails', async () => {
     let finish!: (resolved: boolean) => void;
     vi.mocked(signalk.resolveNotification).mockReturnValue(
@@ -190,7 +207,13 @@ describe('createMobController', () => {
     );
     const test = setup();
     test.store.applyFrame(
-      createFrameFactory()({ 'notifications.mob.remote': { state: 'emergency', id: 'remote' } }),
+      createFrameFactory()({
+        'notifications.mob.remote': {
+          state: 'emergency',
+          id: 'remote',
+          status: { canClear: true },
+        },
+      }),
     );
     test.controller.onCancel();
     test.controller.onTrigger({ epochMs: 2 });
@@ -207,7 +230,9 @@ describe('createMobController', () => {
     const test = setup();
     const raise = (id: string) =>
       test.store.applyFrame(
-        createFrameFactory()({ 'notifications.mob': { state: 'emergency', id } }),
+        createFrameFactory()({
+          'notifications.mob': { state: 'emergency', id, status: { canClear: true } },
+        }),
       );
     raise('remote');
     test.controller.onCancel();

@@ -43,19 +43,29 @@ export interface AisTrailsOverlay extends OverlayModule {
 }
 
 // Faded recent-track wakes behind the AIS symbols, served by the tracks plugin
-// (@signalk/tracks-plugin). Registration is unconditional: isAvailable gates every fetch and
+// (@signalk/tracks-plugin) or a v2 provider. Source discovery gates every fetch and
 // render, so a stock server without the plugin pays one empty source and nothing else. The own
 // vessel's context is excluded; Binnacle's track feature draws that line.
 export function createAisTrailsOverlay(
   base: string,
   getToken: () => string | undefined,
-  isAvailable: () => boolean,
+  source: () => 'v1' | 'v2' | undefined,
   selfContext?: () => string | undefined,
 ): AisTrailsOverlay {
   let paint = mapThemePaint('day');
   // Starts true to match the layer-manager default; the register-time setVisible corrects it.
   let visible = true;
   let fetching = false;
+  let generation = 0;
+  let lastSource: ReturnType<typeof source>;
+  let lastToken: string | undefined;
+  function invalidate(): void {
+    generation += 1;
+    fetching = false;
+    nextFetchAt = 0;
+    fetchedBbox = undefined;
+    failedFetches = 0;
+  }
   let failedFetches = 0;
   let nextFetchAt = 0;
   let fetchedBbox: Bbox4 | undefined;
@@ -63,9 +73,9 @@ export function createAisTrailsOverlay(
   let lastZoom: number | undefined;
   let lastLng: number | undefined;
   let lastLat: number | undefined;
-  // Signature of the trail set last handed to setData ('' for none), so an unchanged steady-state
-  // refetch skips the GeoJSON rebuild and a failed fetch keeps the wakes on screen.
-  let renderedSignature = '';
+  // Retain bounded positions so a corrected interior point changes the line
+  // even when both endpoints and the number of positions stay the same.
+  let rendered: AisTrail[] = [];
 
   function setData(ctx: OverlayContext, data: GeoJSON.FeatureCollection): void {
     setSourceData(ctx.map, SOURCE_ID, data);
@@ -74,14 +84,19 @@ export function createAisTrailsOverlay(
   function render(ctx: OverlayContext, trails: AisTrail[]): void {
     const self = selfContext?.();
     const shown = self ? trails.filter((trail) => trail.context !== self) : trails;
-    // Context, point count, and both end points per trail: enough to see a vessel move (the tail
-    // advances) or the retained window slide (the head changes), at a fraction of a deep compare.
-    let signature = '';
-    for (const t of shown) {
-      signature += `${t.context};${t.line.length};${t.line[0]};${t.line[t.line.length - 1]}|`;
-    }
-    if (signature === renderedSignature) return;
-    renderedSignature = signature;
+    if (
+      shown.length === rendered.length &&
+      shown.every(({ context, line }, i) => {
+        const previous = rendered[i];
+        return (
+          context === previous.context &&
+          line.length === previous.line.length &&
+          line.every(([lng, lat], j) => lng === previous.line[j][0] && lat === previous.line[j][1])
+        );
+      })
+    )
+      return;
+    rendered = shown;
     setData(
       ctx,
       featureCollection(
@@ -97,8 +112,8 @@ export function createAisTrailsOverlay(
   }
 
   function clearRendered(ctx: OverlayContext): void {
-    if (renderedSignature === '') return;
-    renderedSignature = '';
+    if (!rendered.length) return;
+    rendered = [];
     setData(ctx, emptyFeatureCollection());
   }
 
@@ -113,15 +128,14 @@ export function createAisTrailsOverlay(
     description: 'The recent track each AIS vessel has left behind.',
     band: BAND,
     supportsOpacity: true,
-    available: isAvailable,
-    unavailableHint: 'AIS trails need the signalk-tracks history plugin running on the server.',
+    available: () => source() !== undefined,
+    unavailableHint: 'AIS trails need a Signal K Tracks provider or the tracks plugin.',
     layerIds: [LAYER_ID],
     add(ctx) {
       // Reset so a reattach (a base-style swap recreates the emptied source) refetches and
       // repopulates instead of staying blank behind a stale signature.
-      renderedSignature = '';
-      fetchedBbox = undefined;
-      nextFetchAt = 0;
+      rendered = [];
+      invalidate();
       lastZoom = undefined;
       lastLng = undefined;
       lastLat = undefined;
@@ -144,11 +158,15 @@ export function createAisTrailsOverlay(
     sync(ctx) {
       // Hidden pays nothing: no network fetch, no GeoJSON rebuild.
       if (!visible) return;
-      if (!isAvailable()) {
-        // The plugin can be disabled mid-session; clear any shown wakes so nothing stale lingers.
+      const active = source();
+      const token = getToken();
+      if (active !== lastSource || token !== lastToken) {
+        invalidate();
         clearRendered(ctx);
-        return;
+        lastSource = active;
+        lastToken = token;
       }
+      if (!active) return;
       const now = Date.now();
       const zoom = ctx.map.getZoom();
       const center = ctx.map.getCenter();
@@ -171,8 +189,11 @@ export function createAisTrailsOverlay(
       nextFetchAt = now + REFETCH_MS;
       const fetchBbox = padBbox(viewport, VIEWPORT_FETCH_PAD_FRACTION);
       fetchedBbox = fetchBbox;
-      void fetchAisTrails(base, getToken(), fetchBbox)
+      const request = generation;
+      const current = () => request === generation && token === getToken() && source() === active;
+      void fetchAisTrails(base, token, fetchBbox, active)
         .then((trails) => {
+          if (!current()) return;
           if (trails) {
             failedFetches = 0;
             render(ctx, trails);
@@ -185,10 +206,10 @@ export function createAisTrailsOverlay(
           recordFailedFetch(ctx);
         })
         .catch(() => {
-          recordFailedFetch(ctx);
+          if (current()) recordFailedFetch(ctx);
         })
         .finally(() => {
-          fetching = false;
+          if (request === generation) fetching = false;
         });
     },
     // Guarded on getLayer: a theme or opacity change can land before add() attaches the layer, and
@@ -200,6 +221,10 @@ export function createAisTrailsOverlay(
       }
     },
     setVisible(ctx, isVisible) {
+      if (visible && !isVisible) {
+        invalidate();
+        clearRendered(ctx);
+      }
       visible = isVisible;
       setLayersVisibility(ctx.map, [LAYER_ID], isVisible);
     },
@@ -209,6 +234,7 @@ export function createAisTrailsOverlay(
       }
     },
     remove(ctx) {
+      invalidate();
       removeLayersAndSources(ctx.map, [LAYER_ID], [SOURCE_ID]);
     },
   };

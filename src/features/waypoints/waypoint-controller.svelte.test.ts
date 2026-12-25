@@ -55,6 +55,25 @@ describe('createWaypointsController', () => {
     expect(waypointsStore.waypoints.map((item) => item.id)).toEqual(['new']);
   });
 
+  it('leaves cached waypoints ready when a failed write supersedes a refresh', async () => {
+    const { controller, waypointsStore } = makeController();
+    waypointsStore.setWaypoints([waypoint('kept')]);
+    let finish!: (rows: Waypoint[]) => void;
+    vi.mocked(waypointsClient.fetchWaypoints).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const first = controller.refreshWaypoints();
+    vi.mocked(waypointsClient.deleteWaypoint).mockResolvedValueOnce('failed');
+    await controller.onDeleteWaypoint('kept');
+    finish([]);
+    await first;
+    expect(controller.loadState).toBe('ready');
+    expect(waypointsStore.waypoints).toHaveLength(1);
+  });
+
   it('keeps the add dialog and input available after a failed save', async () => {
     const { controller } = makeController();
     vi.mocked(waypointsClient.saveWaypoint).mockResolvedValue('failed');

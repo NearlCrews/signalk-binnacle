@@ -69,7 +69,7 @@ export interface DynamicOverlaysDeps {
   // The already-built notes overlay, woven into the stack at its band position.
   notesOverlay: NotesOverlay;
   onAnchorMoved?: (position: LatLon) => void;
-  aisTrailsAvailable: () => boolean;
+  aisTrailsSource: () => 'v1' | 'v2' | undefined;
   historyProviders: () => HistoryProviders | undefined;
   timeTravel: TimeTravelController;
   // The marine radar echo layer, built by its controller (which owns the spokes worker) and woven in
@@ -110,7 +110,7 @@ export function buildDynamicOverlays(deps: DynamicOverlaysDeps) {
     savedTracks,
     notesOverlay,
     onAnchorMoved,
-    aisTrailsAvailable,
+    aisTrailsSource,
     historyProviders,
     timeTravel,
     marineRadarLayer,
@@ -130,7 +130,7 @@ export function buildDynamicOverlays(deps: DynamicOverlaysDeps) {
       interactionsAllowed,
     }),
     notesOverlay,
-    createAisTrailsOverlay(origin, getToken, aisTrailsAvailable, () => store.selfContext),
+    createAisTrailsOverlay(origin, getToken, aisTrailsSource, () => store.selfContext),
     createAisVectorsOverlay(aisTargets, () => collision.assessment),
     createAisOverlay(aisTargets, {
       onSelect: onAisSelect,

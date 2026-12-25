@@ -905,6 +905,22 @@ describe('dynamic non-battery tile defs', () => {
     expect(new Set(labels).size).toBe(2);
   });
 
+  it('converts tank volume to the selected gallon while preserving cubic meters', () => {
+    const deps = makeDeps({ now: 1000 }, 'imperial');
+    deps.store.ensureCells(['tanks.fresh.currentVolume']);
+    deps.store.applyFrame(skFrame({ 'tanks.fresh.currentVolume': 0.1 }));
+    expect(readTile('tank-volume:fresh', deps)).toMatchObject({ value: '26.4', unit: 'US gal' });
+    const units = {
+      mode: 'imperial' as const,
+      profile: { ...deps.units.profile, volume: 'imp gal' as const },
+    };
+    expect(readTile('tank-volume:fresh', { ...deps, units })).toMatchObject({
+      value: '22.0',
+      unit: 'imp gal',
+      siValue: 0.1,
+    });
+  });
+
   it('renders tank level as percent and resolves through tileById', () => {
     const clock = { now: 1000 };
     const deps = makeDeps(clock);

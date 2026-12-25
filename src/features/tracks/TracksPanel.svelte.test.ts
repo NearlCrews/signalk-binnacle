@@ -75,6 +75,11 @@ function renderPanel(overrides: Record<string, unknown> = {}): string {
 }
 
 describe('TracksPanel', () => {
+  it('marks imported resources distinctly', () => {
+    expect(renderPanel({ saved: [{ ...timedTrack, imported: true }] })).toContain('Imported');
+    expect(renderPanel({ saved: [timedTrack] })).not.toContain('Imported');
+  });
+
   it('distinguishes loading, failure, and genuinely empty saved lists', () => {
     expect(renderPanel({ loadState: 'loading' })).toContain('Loading saved tracks…');
     expect(renderPanel({ loadState: 'error' })).toContain('Could not load saved tracks.');

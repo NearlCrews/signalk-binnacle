@@ -5,7 +5,7 @@ import {
   knotsToMetersPerSecond,
   nauticalMilesToMeters,
 } from '$shared/lib';
-import { binnacleStorageKey } from '$shared/persistence';
+import { binnacleStorageKey, readStorageApi } from '$shared/persistence';
 
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -179,7 +179,7 @@ export function booleanRecordPersistedCodec(
 
 function resolveStorage(injected?: StorageLike): StorageLike | undefined {
   if (injected) return injected;
-  return typeof localStorage !== 'undefined' ? localStorage : undefined;
+  return readStorageApi(() => globalThis.localStorage);
 }
 
 // A reactive value persisted to localStorage as JSON, with a default and a storage

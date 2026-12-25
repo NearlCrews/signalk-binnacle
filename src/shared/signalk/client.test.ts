@@ -127,7 +127,25 @@ describe('createSignalKClient', () => {
     client.dispose();
   });
 
-  it('ignores queued frame callbacks from a replaced worker', async () => {
+  it('treats failed deserialization as a failed call or a lost stream', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const onFailure = vi.fn();
+    const client = createSignalKClient(onFailure);
+    workers[0].remote.connect.mockImplementationOnce(() => deferred<undefined>().promise);
+    const pending = client.connect('ws://boat', vi.fn());
+    workers[0].onmessageerror?.({} as MessageEvent);
+    await expect(pending).rejects.toThrow('deserialized');
+    const sink = vi.fn();
+    await client.connect('ws://boat', sink);
+    workers[0].onmessageerror?.({} as MessageEvent);
+    expect(onFailure).toHaveBeenCalledOnce();
+    expect(sink).toHaveBeenCalledWith(
+      expect.objectContaining({ connection: { phase: 'closed', attempt: 0 } }),
+    );
+    client.dispose();
+  });
+
+  it.each([false, true])('ignores replaced callbacks, with worker restart %s', async (restart) => {
     const client = createSignalKClient();
     const firstSink = vi.fn();
     await client.connect('ws://first', firstSink);
@@ -135,12 +153,11 @@ describe('createSignalKClient', () => {
       frame: unknown,
     ) => void;
 
-    client.restart();
+    if (restart) client.restart();
     const currentSink = vi.fn();
     await client.connect('ws://second', currentSink);
-    const currentCallback = (workers[1].remote.connect.mock.calls as unknown[][])[0]?.[1] as (
-      frame: unknown,
-    ) => void;
+    const calls = workers.at(-1)?.remote.connect.mock.calls as unknown[][];
+    const currentCallback = calls.at(-1)?.[1] as (frame: unknown) => void;
     const frame = { connection: { phase: 'open', attempt: 0 } };
 
     firstCallback(frame);

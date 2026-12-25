@@ -39,9 +39,11 @@ import {
   VisibilityToggle,
   WriteAccessNote,
 } from '$shared/ui';
+import { type GpxParseResult, parseGpxRoutesDetailed } from './gpx-import';
 import RouteEditPlan from './RouteEditPlan.svelte';
 import RoutePointEditor from './RoutePointEditor.svelte';
 import type { RouteLoadState, RoutesProvisioning } from './route-controller.svelte';
+import { downloadRouteGpx } from './route-gpx';
 
 interface Props {
   auth: AuthController;
@@ -89,10 +91,8 @@ interface Props {
   // navigator is reading rather than two groups away. Absent hides the link.
   onOpenOfflineCharts?: (routeId: string) => void;
   onReverse: (id: string) => void;
-  // Download the route as a GPX file for another chartplotter.
-  onExportGpx: (id: string) => void;
-  // Import routes from the text of a GPX file the user picked.
-  onImportGpx: (gpxText: string) => void;
+  // Keep GPX encoding and parsing in the on-demand panel.
+  onImportGpx: (parsed: GpxParseResult) => void;
   // The planning speed (knots), persisted, that turns leg distances into per-waypoint passage times.
   planningSpeed: PersistedValue<number>;
   // The loaded forecast grid, for the plan's per-arrival wind lines; absent when the weather layer
@@ -137,7 +137,6 @@ const {
   onRename,
   onOpenOfflineCharts,
   onReverse,
-  onExportGpx,
   onImportGpx,
   planningSpeed,
   weatherGrid = undefined,
@@ -235,7 +234,7 @@ async function importGpx(): Promise<void> {
     return;
   }
   importError = undefined;
-  onImportGpx(picked.text);
+  onImportGpx(parseGpxRoutesDetailed(picked.text));
 }
 
 // Saving a route names it inline through NameEntry rather than a native prompt. The form closes
@@ -706,7 +705,7 @@ const emptyMessage = $derived(emptyReason());
               class="menu-item"
               onclick={() => {
                 actionMenuId = undefined;
-                onExportGpx(route.id);
+                downloadRouteGpx(route);
               }}
             >
               <Download size={18} aria-hidden="true" />

@@ -3,20 +3,22 @@ import {
   createMenuFocusMachine,
   handleMenuKeydown,
   initializeMenuFocus,
-  MENU_ITEM_SELECTOR,
   menuFocusLeft,
   menuTabTarget,
   restoreMenuFocus,
 } from './menu-focus';
 
-interface FakeItem {
-  tabIndex: number;
-  focus: ReturnType<typeof vi.fn>;
+function item() {
+  return { tabIndex: 0, focus: vi.fn(), getAttribute: () => null, contains: () => false };
 }
 
-function item(): FakeItem {
-  return { tabIndex: 0, focus: vi.fn() };
-}
+type FakeItem = ReturnType<typeof item>;
+
+// Layout, visibility, and the selector contract run against real DOM in the client suite.
+vi.mock('./focus', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./focus')>()),
+  isAvailableControl: () => true,
+}));
 
 function surface(items: FakeItem[]): HTMLElement {
   return {
@@ -28,33 +30,6 @@ function key(value: string, shiftKey = false): KeyboardEvent {
   return { key: value, preventDefault: vi.fn(), shiftKey } as unknown as KeyboardEvent;
 }
 
-describe('menu-focus selector', () => {
-  it('excludes disabled and aria-disabled menu items and menu checkboxes', () => {
-    // The one selector every anchored menu queries: a grayed, action-blocked row is never in the
-    // roving set, resolving the earlier drift where one menu skipped aria-disabled items and the
-    // other did not.
-    expect(MENU_ITEM_SELECTOR).toBe(
-      '[role="menuitem"]:not(:disabled):not([aria-disabled="true"]), [role="menuitemcheckbox"]:not(:disabled):not([aria-disabled="true"])',
-    );
-  });
-
-  it('queries the surface with the shared selector by default', () => {
-    const menu = surface([item()]);
-
-    initializeMenuFocus(menu);
-
-    expect(menu.querySelectorAll).toHaveBeenCalledWith(MENU_ITEM_SELECTOR);
-  });
-
-  it('allows explanatory aria-disabled actions into an explicitly opted-in menu', () => {
-    const menu = surface([item()]);
-    initializeMenuFocus(menu, true);
-    const selector = vi.mocked(menu.querySelectorAll).mock.calls[0]?.[0];
-    expect(selector).toContain(':not(:disabled)');
-    expect(selector).not.toContain('aria-disabled');
-  });
-});
-
 describe('initializeMenuFocus', () => {
   it('focuses the first item and removes its peers from the tab order', () => {
     const items = [item(), item(), item()];
@@ -62,7 +37,7 @@ describe('initializeMenuFocus', () => {
     initializeMenuFocus(surface(items));
 
     expect(items.map(({ tabIndex }) => tabIndex)).toEqual([0, -1, -1]);
-    expect(items[0]?.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(items[0]?.focus).toHaveBeenCalledWith();
   });
 
   it('does nothing when the surface has no enabled items', () => {
@@ -85,7 +60,7 @@ describe('handleMenuKeydown roving', () => {
     handleMenuKeydown(event, surface(items), items[0] as unknown as Element);
 
     expect(event.preventDefault).toHaveBeenCalledOnce();
-    expect(items[expected]?.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(items[expected]?.focus).toHaveBeenCalledWith();
     expect(items.map(({ tabIndex }) => tabIndex)).toEqual(
       items.map((_, index) => (index === expected ? 0 : -1)),
     );
@@ -97,19 +72,19 @@ describe('handleMenuKeydown roving', () => {
 
     handleMenuKeydown(event, surface(items), items[2] as unknown as Element);
 
-    expect(items[0]?.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(items[0]?.focus).toHaveBeenCalledWith();
   });
 
   it('lands ArrowDown on the first item and ArrowUp on the last when focus is outside the set', () => {
     const down = [item(), item(), item()];
     const downEvent = key('ArrowDown');
     handleMenuKeydown(downEvent, surface(down), null);
-    expect(down[0]?.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(down[0]?.focus).toHaveBeenCalledWith();
 
     const up = [item(), item(), item()];
     const upEvent = key('ArrowUp');
     handleMenuKeydown(upEvent, surface(up), null);
-    expect(up[2]?.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(up[2]?.focus).toHaveBeenCalledWith();
   });
 
   it('ignores keys that are not navigation or Tab', () => {
@@ -279,7 +254,7 @@ describe('createMenuFocusMachine syncOpen', () => {
 
     expect(items[0]?.focus).not.toHaveBeenCalled();
     flushFrames();
-    expect(items[0]?.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(items[0]?.focus).toHaveBeenCalledWith();
   });
 
   it('waits the extra positioning frame when focusFrames is 2', () => {
@@ -292,7 +267,7 @@ describe('createMenuFocusMachine syncOpen', () => {
     frames[0]?.(0);
     expect(items[0]?.focus).not.toHaveBeenCalled();
     flushFrames();
-    expect(items[0]?.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(items[0]?.focus).toHaveBeenCalledWith();
   });
 
   it('defers initial focus entirely to the placement callback when focusFrames is zero', () => {

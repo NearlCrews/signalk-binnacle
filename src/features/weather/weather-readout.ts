@@ -6,6 +6,7 @@ import {
   type WeatherGrid,
 } from '$entities/weather';
 import {
+  formatDayClock,
   formatFixed,
   formatPressureOr,
   formatSpeedOr,
@@ -48,12 +49,19 @@ export function precipUnitLabel(isRate: boolean | undefined, units: UnitsSelecti
 // reach the panel as written, so the conditions block and the forecast rows resolve them here and
 // cannot name the same source differently.
 export function provenanceLabel(
-  provenance: PointConditions['provenance'],
+  row: PointConditions | undefined,
   providerLabel: string | undefined,
 ): string {
-  if (provenance === 'mixed' && providerLabel) return `${providerLabel} + ${GRID_SOURCE_LABEL}`;
-  if (provenance === 'provider') return providerLabel ?? GRID_SOURCE_LABEL;
-  return GRID_SOURCE_LABEL;
+  const provider = providerLabel ?? 'Signal K';
+  if (row?.provenance === 'mixed') {
+    const time = row.gridFill?.timeMs;
+    const valid =
+      time !== undefined && time !== row.timeMs
+        ? ` at ${formatDayClock(time, { zone: true })}`
+        : '';
+    return `${provider} + ${GRID_SOURCE_LABEL}${valid}`;
+  }
+  return row?.provenance === 'provider' ? provider : GRID_SOURCE_LABEL;
 }
 
 // The magnitude of a pressure change with its unit, shared by the grid tendency text and the

@@ -1,4 +1,11 @@
-import type { PathSource, PathStaleMarker, Value } from './types';
+import {
+  isSoundingNotification,
+  NOTIFICATIONS_PREFIX,
+  notificationId,
+  type PathSource,
+  type PathStaleMarker,
+  type Value,
+} from './types';
 
 // A scheduler returns a cancel function, so a pending flush can be dropped on teardown rather than
 // firing into a store the app is disposing.
@@ -64,11 +71,23 @@ export class FrameBatcher {
     receivedAt = Date.now(),
     measuredAt = receivedAt,
   ): void {
-    // A real value supersedes a pending stale marker for the path, in wire order. Deleted before
-    // the capacity check: a cap-dropped value must not leave an earlier marker alive to invert
-    // that order.
-    if (this.#selfStales.size > 0) this.#selfStales.delete(path);
+    // A new value supersedes a timeout from the same source. Keep any other source's
+    // marker alongside the live update so the store can retire the correct sensor sample.
+    if (this.#selfStales.size > 0) {
+      const pending = this.#selfStales.get(path);
+      if (!pending?.sourceRef || !source?.ref || pending.sourceRef === source.ref)
+        this.#selfStales.delete(path);
+    }
     if (!this.#self.has(path) && this.#self.size >= MAX_BATCH_SELF_PATHS) return;
+    // Keep a clear and a re-raise in wire order even within one timer tick. Coalescing them
+    // into one unchanged value would leave a new alarm muted under the previous activation.
+    if (
+      path.startsWith(NOTIFICATIONS_PREFIX) &&
+      this.#self.has(path) &&
+      (isSoundingNotification(this.#self.get(path)) !== isSoundingNotification(value) ||
+        notificationId(this.#self.get(path)) !== notificationId(value))
+    )
+      this.flushPending();
     this.#self.set(path, value);
     this.#selfEpochs.set(path, measuredAt);
     this.#selfReceipts.set(path, receivedAt);
@@ -84,6 +103,8 @@ export class FrameBatcher {
   // flush). A marker must never stamp an epoch or read as data flow.
   putStale(path: string, marker: PathStaleMarker): void {
     if (!this.#selfStales.has(path) && this.#selfStales.size >= MAX_BATCH_SELF_PATHS) return;
+    const pending = this.#selfStales.get(path);
+    if (pending && pending.sourceRef !== marker.sourceRef) this.flushPending();
     this.#selfStales.set(path, marker);
     this.#mark();
   }
@@ -116,6 +137,12 @@ export class FrameBatcher {
     }
     receipts.set(path, receivedAt);
     this.#mark();
+  }
+
+  flushPending(): void {
+    if (!this.#scheduled) return;
+    this.#cancel?.();
+    this.#flush(Date.now());
   }
 
   // Drop any pending flush and clear the buffers, so a flush scheduled before teardown cannot fire

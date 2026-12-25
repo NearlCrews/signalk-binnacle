@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { WeatherStore } from '$entities/weather';
+import { type TimeBracket, type WeatherGrid, WeatherStore } from '$entities/weather';
+import { mercatorIsometricLatitude } from '$shared/nav';
 import { createFakeMap, fakeOverlayContext } from '$shared/testing';
 import { createFieldOverlay } from './field-overlay';
+import { fieldRgba as renderField } from './field-rgba';
 
 function storeWithGrid(): WeatherStore {
   const store = new WeatherStore();
@@ -31,11 +33,9 @@ describe('field overlay', () => {
 
   it('suppresses hidden field generation and synchronizes once when shown', async () => {
     const store = storeWithGrid();
-    const fieldRgba = vi.fn(() => ({
-      width: 2,
-      height: 2,
-      data: new Uint8ClampedArray(16),
-    }));
+    const fieldRgba = vi.fn((grid: WeatherGrid, bracket: TimeBracket) =>
+      renderField(grid, grid.windU, bracket, () => [0, 0, 0, 1]),
+    );
     const overlay = createFieldOverlay(
       store,
       {
@@ -56,6 +56,9 @@ describe('field overlay', () => {
 
     overlay.setVisible(ctx, true);
     expect(fieldRgba).toHaveBeenCalledTimes(1);
+    expect(map.sources.get('test-field-source')?.setCoordinates).toHaveBeenCalledWith(
+      fieldRgba.mock.results[0].value?.coordinates,
+    );
     overlay.sync(ctx);
     expect(fieldRgba).toHaveBeenCalledTimes(1);
 
@@ -88,7 +91,7 @@ describe('field overlay', () => {
         title: 'Test field',
         sourceId: 'test-field-source',
         layerId: 'test-field-layer',
-        fieldRgba: () => ({ width: 1, height: 1, data: new Uint8ClampedArray(4) }),
+        fieldRgba: (grid, bracket) => renderField(grid, grid.windU, bracket, () => [0, 0, 0, 1]),
       },
       canvasWithContext,
     );
@@ -126,7 +129,7 @@ describe('field overlay', () => {
         title: 'Test field',
         sourceId: 'test-field-source',
         layerId: 'test-field-layer',
-        fieldRgba: () => ({ width: 1, height: 1, data: new Uint8ClampedArray(4) }),
+        fieldRgba: (grid, bracket) => renderField(grid, grid.windU, bracket, () => [0, 0, 0, 1]),
       },
       canvasWithContext,
     );
@@ -142,5 +145,44 @@ describe('field overlay', () => {
     overlay.setOpacity?.(ctx, 0.3);
     expect(map.setLayoutProperty).toHaveBeenCalledWith('test-field-layer', 'visibility', 'visible');
     expect(map.setPaintProperty).toHaveBeenCalledWith('test-field-layer', 'raster-opacity', 0.3);
+  });
+});
+
+describe('projected weather pixels', () => {
+  const render = (lons: number[], lats: number[]) => {
+    const values = [lats.flatMap((lat) => lons.map(() => lat))];
+    const field = renderField(
+      { lats, lons, times: [0], windU: values, windV: values },
+      values,
+      { lo: 0, hi: 0, frac: 0 },
+      (lat) => [lat / 100, 0, 0, 1],
+    );
+    if (!field) throw new Error('Missing pixels');
+    return field;
+  };
+
+  it('places the outer sample centers at the original coordinates in Mercator', () => {
+    const field = render([-90, -88, -86], [40, 50, 60]);
+    const [nw, ne, se] = field.coordinates;
+    expect(nw[0]).toBe(-91);
+    expect(ne[0]).toBe(-85);
+    const north = mercatorIsometricLatitude(nw[1]);
+    const south = mercatorIsometricLatitude(se[1]);
+    const halfRow = (north - south) / 6;
+    expect(north - halfRow).toBeCloseTo(mercatorIsometricLatitude(60));
+    expect(south + halfRow).toBeCloseTo(mercatorIsometricLatitude(40));
+    // This projected midpoint is about 51 degrees, not the 50 degree center grid row.
+    const midLat = (Math.atan(Math.sinh((north + south) / 2)) * 180) / Math.PI;
+    expect(midLat).toBeGreaterThan(50.9);
+    expect(field.data[4 * field.width]).toBe(Math.round((midLat / 100) * 255));
+  });
+
+  it('keeps a crossing continuous in one world copy and clips polar padding', () => {
+    const [nw, ne] = render([179, 181], [80, 85]).coordinates;
+    expect(ne[0] - nw[0]).toBe(4);
+    expect((nw[0] + ne[0]) / 2).toBe(-180);
+    expect(nw[1]).toBeCloseTo(85.051129);
+    const [west, east] = render([-180, 0, 180], [0, 1]).coordinates;
+    expect(east[0] - west[0]).toBe(360);
   });
 });

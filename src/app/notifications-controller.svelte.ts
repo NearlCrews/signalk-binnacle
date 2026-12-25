@@ -23,8 +23,8 @@ import type { NotificationActionResult, SignalKClient } from '$shared/signalk';
 import {
   acknowledgeAllNotifications,
   acknowledgeNotification,
-  fetchRaisedNotificationPaths,
   fetchRaisedNotificationsById,
+  fetchRaisedNotificationsTree,
   SELF_CONTEXT,
   silenceAllNotifications,
   silenceNotification,
@@ -367,27 +367,26 @@ export function createNotificationsController(deps: NotificationsControllerDeps)
     }
   }
 
-  // Repair the notifications mirror after a stream reopen: alarms cleared or reaped server-side
-  // during the outage sent no clearing delta on the new socket, so the mirror is reconciled
-  // against a REST snapshot. The v2 id-keyed list is the preferred source because it carries each
-  // alarm's id and status, so a reconciled alarm keeps its Silence and Acknowledge actions; the
-  // v1 tree walk recovers only bare paths and remains the pre-2.28 fallback. An undefined
-  // snapshot from both means the fetch failed; the mirror stays untouched then, keeping the
-  // fail-safe direction. The returned promise settles after the reconcile, so a caller can order
-  // replay decisions that read the mirror behind it.
-  async function reconcileAfterReconnect(token: string | undefined): Promise<void> {
+  // The v2 list carries management ids and status. The v1 tree recovers the same raised
+  // values on older servers. Keep the mirror on failure, and reject an older reconnect or
+  // action-confirmation snapshot that completes after a newer request.
+  let snapshotGeneration = 0;
+  async function reconcileAfterReconnect(
+    token: string | undefined,
+    firstOpen = false,
+  ): Promise<void> {
+    const generation = ++snapshotGeneration;
     const snapshotEpoch = Date.now();
-    if (deps.notificationsApi()) {
-      const byId = await fetchRaisedNotificationsById(deps.origin, token, deps.selfContext());
-      if (disposed || token !== deps.token()) return;
-      if (byId) {
-        deps.notificationsStore.reconcileWithValues(byId, snapshotEpoch);
-        return;
-      }
-    }
-    const paths = await fetchRaisedNotificationPaths(deps.origin, token);
-    if (disposed || token !== deps.token()) return;
-    if (paths) deps.notificationsStore.reconcile(paths, snapshotEpoch);
+    const stale = () => disposed || generation !== snapshotGeneration || token !== deps.token();
+    // On the first open the capabilities probe may still be pending. The v2 list
+    // retains distinct ids even for alarms sharing the same path and source.
+    let entries =
+      firstOpen || deps.notificationsApi()
+        ? await fetchRaisedNotificationsById(deps.origin, token, deps.selfContext)
+        : undefined;
+    if (stale()) return;
+    entries ??= await fetchRaisedNotificationsTree(deps.origin, token);
+    if (entries && !stale()) deps.notificationsStore.reconcileWithValues(entries, snapshotEpoch);
   }
 
   return {

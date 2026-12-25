@@ -18,7 +18,15 @@ const { anchor, units, onRaise }: Props = $props();
 const raiseArm = new ConfirmArm();
 onDestroy(() => raiseArm.disarm());
 
+const watchContext = $derived(JSON.stringify([anchor.mode, anchor.position, anchor.radiusMeters]));
+let armedContext: string | undefined;
+$effect(() => {
+  if (watchContext !== armedContext) raiseArm.disarm();
+});
+
 function tapRaise(): void {
+  if (watchContext !== armedContext) raiseArm.disarm();
+  armedContext = watchContext;
   if (raiseArm.tap()) onRaise();
 }
 
@@ -32,7 +40,11 @@ const BLIND_TITLES: Record<AnchorBlindCause, string> = {
   'link-lost': 'Anchor watch: link down',
 };
 const blindCause = $derived(anchor.blindCause);
-const acked = $derived(anchor.dragging ? anchor.acknowledged : anchor.blindAcknowledged);
+const acked = $derived(
+  anchor.dragging
+    ? anchor.acknowledged && (!anchor.blindAlarm || anchor.blindAcknowledged)
+    : anchor.blindAcknowledged,
+);
 </script>
 
 {#if anchor.dragging || blindCause !== undefined}
@@ -41,7 +53,12 @@ const acked = $derived(anchor.dragging ? anchor.acknowledged : anchor.blindAckno
   <aside class="bottom-strip bottom-strip--alarm" class:is-ack={acked} aria-label="Anchor alarm">
     <div class="head">
       <span class="title">
-        {anchor.dragging ? 'Anchor dragging' : blindCause ? BLIND_TITLES[blindCause] : ''}
+        {#if anchor.dragging}
+          Anchor dragging
+        {/if}
+        {#if blindCause}
+          {BLIND_TITLES[blindCause]}
+        {/if}
       </span>
       <!-- Every action keeps its slot: acknowledging leaves its word in place, and Raise anchor stays
            one tap away while the condition persists. -->

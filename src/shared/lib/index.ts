@@ -51,7 +51,6 @@ export {
 } from './strings';
 export { Toast } from './toast.svelte';
 export {
-  CUBIC_METERS_TO_US_GALLONS,
   celsiusToKelvin,
   clockTimeParts,
   DAY_MS,
@@ -111,4 +110,6 @@ export {
   type UnitsMode,
   type UnitsProfile,
   type UnitsSelection,
+  volumeUnit,
+  volumeValue,
 } from './units';

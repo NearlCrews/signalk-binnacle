@@ -109,7 +109,7 @@ describe('ForecastList', () => {
             currentSpeedMs: 0.6,
             visibilityM: 800,
             provenance: 'mixed',
-            riskCues: ['Storm-force wind', 'Dense fog'],
+            riskCues: ['Storm-force wind', 'Fog'],
           },
         ],
         providerLabel: 'Test Provider',

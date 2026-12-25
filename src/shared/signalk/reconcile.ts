@@ -103,7 +103,8 @@ export function reconcileDelta(
     for (const pv of values) {
       // A malformed element (null, or a missing or non-string path) would key the frame Map with a
       // non-string and throw in applyFrame's path.startsWith, aborting the whole frame's update.
-      if (!isRecord(pv)) continue;
+      // Only an explicit null clears a value. An omitted field is a malformed leaf.
+      if (!isRecord(pv) || !Object.hasOwn(pv, 'value')) continue;
       const path = boundedText(pv.path, MAX_PATH_LENGTH);
       if (!path) continue;
       if (accepted >= MAX_VALUES_PER_DELTA) return;

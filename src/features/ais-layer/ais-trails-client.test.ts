@@ -11,6 +11,54 @@ afterEach(() => {
 });
 
 describe('fetchAisTrails', () => {
+  it('reads recent v2 wakes, keeping both clipped segments and skipping imports and self', async () => {
+    const coordinates = [
+      [
+        [179, 1],
+        [180, 1],
+      ],
+      [
+        [-180, 1],
+        [-179, 2],
+      ],
+    ];
+    const feature = (context: string, other: object = {}) => ({
+      type: 'Feature',
+      properties: { context, ...other },
+      geometry: { type: 'MultiLineString', coordinates },
+    });
+    const mock = stubFetch({
+      ok: true,
+      body: {
+        type: 'FeatureCollection',
+        features: [
+          feature('vessels.home', { isSelf: true }),
+          feature('vessels.b', { imported: true }),
+          feature('vessels.c', { imported: '2026-10-15T11:00:00Z' }),
+          feature('aircraft.demo'),
+          null,
+          feature('vessels.a'),
+        ],
+      },
+    });
+    expect(await fetchAisTrails(BASE, 'tok', [170, 0, 190, 10], 'v2')).toEqual(
+      coordinates.map((line) => ({ context: 'vessels.a', line })),
+    );
+    expect(mock).toHaveBeenCalledTimes(1);
+    const [url, init] = mock.mock.calls[0];
+    expect(url).toBe(
+      `${BASE}/signalk/v2/api/tracks?bbox=170,0,-170,10&duration=PT1H&clip=true&maxPoints=10000`,
+    );
+    expectBearerAuth(init, 'tok');
+  });
+
+  it('distinguishes a failed v2 listing from an empty collection', async () => {
+    stubFetch({ ok: true, body: { error: 'offline' } });
+    expect(await fetchAisTrails(BASE, undefined, BBOX, 'v2')).toBeUndefined();
+    stubFetch({ ok: true, body: { type: 'FeatureCollection', features: [] } });
+    expect(await fetchAisTrails(BASE, undefined, BBOX, 'v2')).toEqual([]);
+  });
+
   it('requests the tracks route with a lat-first bbox and the bearer token', async () => {
     const mock = stubFetch({ ok: true, body: {} });
     await fetchAisTrails(BASE, 'tok', BBOX);

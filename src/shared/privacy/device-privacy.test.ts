@@ -50,6 +50,64 @@ describe('DevicePrivacyController', () => {
     );
   });
 
+  it('blocks credential removal and tab reloads while another tab has active work', async () => {
+    const local = fakeLocalStorage({ 'binnacle:signalk-auth': 'saved' });
+    const broadcast = vi.fn();
+    const controller = new DevicePrivacyController({
+      registry: createBinnaclePrivacyRegistry({ localStorage: local.storage }),
+      canErase: () => ({ allowed: false, reason: 'Finish the route edit.' }),
+      broadcaster: { broadcast },
+    });
+
+    expect(await controller.forgetCredentials()).toMatchObject({
+      status: 'blocked',
+      reason: 'Finish the route edit.',
+      clearedOwnerIds: [],
+    });
+    expect(local.values.get('binnacle:signalk-auth')).toBe('saved');
+    expect(broadcast).not.toHaveBeenCalled();
+  });
+
+  it('reports inaccessible credentials and settings instead of confirming deletion', async () => {
+    const controller = new DevicePrivacyController({
+      registry: createBinnaclePrivacyRegistry({ localStorage: undefined }),
+      canErase: () => ({ allowed: true }),
+    });
+    expect(await controller.forgetCredentials()).toMatchObject({
+      status: 'partial',
+      clearedOwnerIds: [],
+      failures: [{ ownerId: 'signalk-credentials' }],
+    });
+    expect(await controller.eraseAllLocalData()).toMatchObject({
+      status: 'partial',
+      clearedOwnerIds: [],
+      failures: [{ ownerId: 'local-settings' }, { ownerId: 'signalk-credentials' }],
+    });
+  });
+
+  it('names blocked browser APIs while clearing the remaining owners', async () => {
+    const local = fakeLocalStorage({ 'binnacle:map-view': '{}' });
+    const controller = new DevicePrivacyController({
+      registry: createBinnaclePrivacyRegistry({
+        localStorage: local.storage,
+        indexedDB: null,
+        cacheStorage: null,
+        serviceWorker: null,
+      }),
+      canErase: () => ({ allowed: true }),
+    });
+    expect(await controller.eraseAllLocalData()).toMatchObject({
+      status: 'partial',
+      clearedOwnerIds: ['local-settings', 'signalk-credentials'],
+      failures: [
+        { ownerId: 'indexed-db' },
+        { ownerId: 'cache-storage' },
+        { ownerId: 'service-worker' },
+      ],
+    });
+    expect(local.values.size).toBe(0);
+  });
+
   it('erases only Binnacle-owned device data and preserves credentials', async () => {
     const local = fakeLocalStorage({
       'binnacle:signalk-auth': 'token',

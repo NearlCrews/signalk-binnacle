@@ -20,6 +20,7 @@ function safeFeatureText(value: unknown, maxLength: number): value is string {
 // the plugin list to enabled plugins; the apis list is unaffected by it.
 export interface ServerFeatures {
   apis: ReadonlySet<string>;
+  tracksProvider?: boolean;
   plugins: ReadonlyMap<string, string>;
 }
 

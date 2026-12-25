@@ -161,7 +161,7 @@ function windRangeText(day: DayOutlook): string {
           </span>
         {/if}
         {#if step.provenance}
-          <span class="f-source">{provenanceLabel(step.provenance, providerLabel)}</span>
+          <span class="f-source">{provenanceLabel(step, providerLabel)}</span>
         {/if}
       </span>
     </li>

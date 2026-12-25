@@ -196,6 +196,11 @@ export function cleanResourceId(value: unknown): string | undefined {
     !text ||
     text.length > MAX_RESOURCE_ID_LENGTH ||
     text !== text.trim() ||
+    // URL parsers collapse standalone dot segments even after percent encoding. A lone
+    // surrogate cannot be encoded at all. The Unicode flag keeps valid pairs intact.
+    text === '.' ||
+    text === '..' ||
+    /[\uD800-\uDFFF]/u.test(text) ||
     hasControlCharacters(text)
   ) {
     return undefined;
@@ -286,9 +291,12 @@ async function tryKeyedResource<T>(
 // 401/403 has read-only access. The auth controller registers a listener to flip its writeBlocked flag,
 // and a later 2xx write clears it. Kept as a module callback (not a parameter) so the dozens of write
 // call sites need no change.
-let writeOutcomeListener: WriteOutcomeListener | undefined;
-export function setWriteOutcomeListener(listener: WriteOutcomeListener | undefined): void {
-  writeOutcomeListener = listener;
+let observer: { listener: WriteOutcomeListener; getToken?: () => string | undefined } | undefined;
+export function setWriteOutcomeListener(
+  listener: WriteOutcomeListener | undefined,
+  getToken?: () => string | undefined,
+): void {
+  observer = listener ? { listener, getToken } : undefined;
 }
 
 // Send a JSON body (or no body) to a URL and return the raw Response, or undefined on a network
@@ -301,9 +309,15 @@ export async function sendJson(
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<Response | undefined> {
+  const owner = observer;
   return new SignalKResourceClient({
     getToken: () => token,
-    onWriteOutcome: (ok, status) => writeOutcomeListener?.(ok, status),
+    onWriteOutcome: (ok, status) => {
+      // A delayed response describes only the credential and app session that issued it.
+      if (owner && owner === observer && (!owner.getToken || owner.getToken() === token)) {
+        owner.listener(ok, status);
+      }
+    },
   }).sendJson(url, method, body, signal);
 }
 

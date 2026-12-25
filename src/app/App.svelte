@@ -192,7 +192,7 @@ import {
 } from '$shared/lib';
 import type { CompanionProbeResult, LayerSettings, MapPaintVariant } from '$shared/map';
 import { DEFAULT_OVERLAY_STATE, probeCompanion } from '$shared/map';
-import { binnacleStorageKey } from '$shared/persistence';
+import { binnacleStorageKey, readStorageApi } from '$shared/persistence';
 import {
   BINNACLE_PRIVACY_CHANNEL,
   createBinnaclePrivacyRegistry,
@@ -227,6 +227,7 @@ import {
   adminLoginUrl,
   createSignalKClient,
   fetchHistoryProviders,
+  fetchProviderIds,
   fetchServerFeatures,
   fetchSymbols,
   isConnectionOpen,
@@ -261,6 +262,7 @@ import { describeConnection } from './connection-description';
 import { createFollowController } from './follow-controller.svelte';
 import { collectHandoffFacts } from './handoff-facts';
 import LiveRegions from './LiveRegions.svelte';
+import { createMapViewSaver } from './map-view-saver';
 import { createNotificationsController } from './notifications-controller.svelte';
 import { createRouteCoverageState } from './route-coverage-state.svelte';
 import StatusStrip from './StatusStrip.svelte';
@@ -398,7 +400,7 @@ const trackSettings = createTrackSettings();
 let trackPersistenceDegraded = $state(false);
 const recorder = new TrackRecorder(
   trackSettings,
-  createTrackStore<TrackPoint>(globalThis.indexedDB, () => {
+  createTrackStore<TrackPoint>(undefined, () => {
     trackPersistenceDegraded = true;
   }),
 );
@@ -1001,13 +1003,10 @@ const appScope =
     ? ''
     : new URL(import.meta.env.BASE_URL, window.location.origin).href;
 const privacyRegistry = createBinnaclePrivacyRegistry({
-  localStorage: typeof localStorage === 'undefined' ? undefined : localStorage,
-  indexedDB: globalThis.indexedDB,
-  cacheStorage: globalThis.caches,
-  serviceWorker:
-    typeof navigator !== 'undefined' && 'serviceWorker' in navigator
-      ? navigator.serviceWorker
-      : undefined,
+  localStorage: readStorageApi(() => globalThis.localStorage),
+  indexedDB: readStorageApi(() => globalThis.indexedDB, null),
+  cacheStorage: readStorageApi(() => globalThis.caches, null),
+  serviceWorker: readStorageApi(() => navigator.serviceWorker, null),
   serviceWorkerScopes: appScope ? [appScope] : [],
   // Both precache generations: serwist is current, and the retired workbox prefix stays so an
   // erase on an upgraded installation still removes a stale workbox precache.
@@ -1019,9 +1018,7 @@ const privacySourceId =
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `binnacle-${Math.random().toString(16).slice(2)}`;
-const privacyActivity = new PrivacyActivityCoordinator(
-  typeof navigator !== 'undefined' && 'locks' in navigator ? navigator.locks : undefined,
-);
+const privacyActivity = new PrivacyActivityCoordinator(readStorageApi(() => navigator.locks));
 const privacy = new DevicePrivacyController({
   registry: privacyRegistry,
   canErase: () => privacyActivity.guard(localEraseSafety),
@@ -1058,13 +1055,17 @@ async function forgetDeviceCredentials(): Promise<PrivacyReport> {
 
 async function eraseAllLocalData(): Promise<PrivacyReport> {
   profilesController.suspend();
+  mapViewSaver.suspend();
+  let cleared = false;
   try {
     const report = await privacy.eraseAllLocalData();
-    if (!report.clearedOwnerIds.includes('local-settings')) profilesController.resume();
+    cleared = report.clearedOwnerIds.includes('local-settings');
     return reloadAfterPrivacy(report);
-  } catch (error) {
-    profilesController.resume();
-    throw error;
+  } finally {
+    if (!cleared) {
+      profilesController.resume();
+      mapViewSaver.resume();
+    }
   }
 }
 // Handed up by the weather mini-map once it is ready, to push a weather-layer snapshot at runtime.
@@ -1235,19 +1236,14 @@ const tidesWanted = $derived(
     activePanel === 'anchor',
 );
 
-// The view changes once per animation frame while panning; persist only after it
-// settles so a drag is one write, not hundreds.
-let viewSaveTimer: ReturnType<typeof setTimeout> | undefined;
-// Debounce the view save so a drag settles into one write, not hundreds.
-const VIEW_SAVE_DEBOUNCE_MS = 400;
+const mapViewSaver = createMapViewSaver((view) => {
+  mapViewStore.set(view);
+  // Refresh tides for the settled view. The loader skips small moves and deduplicates requests.
+  if (tidesWanted) void tidesController.load(view);
+});
 function onViewChange(view: MapView): void {
   mapView = view;
-  if (viewSaveTimer) clearTimeout(viewSaveTimer);
-  viewSaveTimer = setTimeout(() => {
-    mapViewStore.set(view);
-    // Refresh tides for the settled view; the loader skips small moves and dedups in flight.
-    if (tidesWanted) void tidesController.load(view);
-  }, VIEW_SAVE_DEBOUNCE_MS);
+  mapViewSaver.schedule(view);
 }
 
 // Load tides for the current view, so opening the Tides panel shows data without a pan first.
@@ -2434,7 +2430,8 @@ const showHelpWelcome = $derived(
 // Track controller: owns saved tracks CRUD and display.
 const trackController = createTrackController({
   origin,
-  getToken: () => chartsToken,
+  getToken: () => authToken,
+  getSelfContext: () => store.selfContext,
   requestWriteAccess: () => auth.requestWriteAccess(),
   getRecorderPoints: () => recorder.points,
   clearRecorderThrough: (savedThroughT) => recorder.clearThrough(savedThroughT),
@@ -2757,19 +2754,40 @@ $effect(() => {
   void loadAisListPanel().catch(() => undefined);
 });
 
+// Signal K advertises the Tracks API even with no provider. Resolve it separately
+// so a slow optional provider probe never holds up alarms, radar, or autopilot.
+let discoveryRequest = 0;
+async function refreshCapabilities(token: string | undefined, reconnect = false): Promise<void> {
+  const request = ++discoveryRequest;
+  const current = () => request === discoveryRequest && token === authToken;
+  const features = await fetchServerFeatures(origin, token);
+  if (!current()) return;
+  // A failed optional probe cannot revoke a known provider. Only an answered empty map or a
+  // server that no longer advertises the API should switch trails back to the legacy plugin.
+  if (features) {
+    serverFeatures =
+      features.apis.has('tracks') && serverFeatures?.tracksProvider
+        ? { ...features, tracksProvider: true }
+        : features;
+  }
+  void marineRadar.start();
+  if (reconnect) void autopilot.rehydrate();
+  if (!features?.apis.has('tracks')) return;
+  const providers = await fetchProviderIds(`${origin}/signalk/v2/api/tracks/_providers`, token, 1);
+  if (current() && providers)
+    serverFeatures = { ...features, tracksProvider: providers.ids.length > 0 };
+}
+
 // Refresh state that a resubscribed stream cannot replay. The stream controller owns the connection
 // edge detection and invokes this composition callback only for a genuine reopen after the first one.
 function refreshAfterStreamReconnect(token: string | undefined): void {
+  void trackController.refreshSession();
   void routeController.refreshRoutes();
   void waypointsController.refreshWaypoints();
   void personalNotesController.probe();
   void refreshWeatherProvider(token);
   void refreshSymbols();
-  void fetchServerFeatures(origin, token).then((features) => {
-    if (features) serverFeatures = features;
-    void marineRadar.start();
-    void autopilot.rehydrate();
-  });
+  void refreshCapabilities(token, true);
   void probeKip(true);
   void probeHistoryProviders(
     true,
@@ -2783,12 +2801,6 @@ function refreshAfterStreamReconnect(token: string | undefined): void {
   shallowController.refreshMeta();
   if (untrack(() => companionBase === null)) refreshCompanionProbe();
   void units.syncFromServer(origin);
-  // The MOB replay decision reads the mirror, so it runs behind the mirror reconcile: before
-  // it, the pre-outage mirror still shows the raise a restarted server has already lost, and
-  // the replay guard would skip the re-raise every other station needs.
-  void notificationsController
-    .reconcileAfterReconnect(token)
-    .then(() => mobController.onStreamReconnect());
 }
 
 // A replacement Web Worker starts its internal connection counter from zero. Offset each worker's
@@ -2816,18 +2828,30 @@ const streamController = createStreamController({
     if (!store.applyFrame(frame)) return;
     for (const [path, value] of frame.self) marineRadar.applyControlDelta(path, value);
   },
-  // The open edge is the whole connect-and-reconnect story: every open re-hydrates the course
-  // (the one edge tied to the socket actually delivering; hydrateAndSeedCourse serializes
-  // overlapping calls), the first open replays a MOB raise or clear published before the socket
-  // ever opened (a cold helm display against a still-booting server), and every later open runs
-  // the reconnect refresh chain, whose notification reconcile replays MOB after the mirror
-  // settles.
+  // Even the first open needs the notification list. Stream bootstrap only carries
+  // the latest value per path and source, which can omit an active incident.
   onOpen: (firstOpen, token) => {
     void routeController.hydrateAndSeedCourse();
     void regionZones.refresh();
     void autopilot.rehydrate();
-    if (firstOpen) mobController.onStreamReconnect();
-    else refreshAfterStreamReconnect(token);
+    if (firstOpen) {
+      // A raise or clear attempted before the first socket opened was dropped. Deliver
+      // it immediately, without waiting on the two possible REST requests.
+      mobController.onStreamReconnect();
+      void notificationsController.reconcileAfterReconnect(token, true);
+      return;
+    }
+    refreshAfterStreamReconnect(token);
+    // On later opens reconcile before deciding whether the server lost our mark.
+    const generation = store.generation;
+    void notificationsController.reconcileAfterReconnect(token).then(() => {
+      if (
+        generation === store.generation &&
+        token === authToken &&
+        isConnectionOpen(store.connection.phase)
+      )
+        mobController.onStreamReconnect();
+    });
   },
   onWorkerRestart: () => {
     workerGenerationBase = store.generation + 1;
@@ -2850,13 +2874,11 @@ async function refreshWeatherProvider(token: string | undefined): Promise<void> 
 // (an approval from another tab) or changes re-detects with the right credentials.
 $effect(() => {
   if (!accessResolved) return;
-  // A write-access approval changes auth.token without reconnecting the stream, and chartsToken
-  // seeds only at first connect, so mirror it here or every REST write keeps using the stale
-  // read-only token and 401s.
+  // Switch REST requests to the new token immediately while the stream reconnects.
   chartsToken = authToken;
   untrack(() => void autopilot.rehydrate());
   // Saved tracks are HTTP resources, so load them even when the live WebSocket cannot connect.
-  void trackController.refreshSavedTracks();
+  untrack(() => void trackController.refreshSession());
   // Routes are HTTP resources too. Course hydration remains tied to the stream lifecycle.
   void routeController.refreshRoutes();
   // Waypoints are HTTP resources too, so do not make their first load depend on the live stream.
@@ -2870,10 +2892,7 @@ $effect(() => {
   void units.syncFromServer(origin);
   // Capability discovery; a transport failure keeps the current value so one bad probe cannot
   // drop the session back to v1 transports.
-  void fetchServerFeatures(origin, authToken).then((features) => {
-    if (features) serverFeatures = features;
-    void marineRadar.start();
-  });
+  void refreshCapabilities(authToken);
   void probeKip();
   // The onMount probe runs before this token is available, so an auth-gated companion (Chart
   // Locker) 401s once and is never retried; redo it here once real credentials exist. Untracked:
@@ -2918,7 +2937,10 @@ onMount(() => {
   document.addEventListener('visibilitychange', refreshProfiles);
   // Every write flows through sendJson, so this one hook lets a refused write (read-only token) raise
   // the read-only banner app-wide, and a later successful write clears it.
-  setWriteOutcomeListener((ok, status) => auth.reportWriteOutcome(ok, status));
+  setWriteOutcomeListener(
+    (ok, status) => auth.reportWriteOutcome(ok, status),
+    () => authToken,
+  );
   const instrumentsFullScreenQuery = window.matchMedia(COMPACT_QUERY);
   const syncInstrumentsFullScreen = (): void => {
     const next = instrumentsFullScreenQuery.matches;
@@ -2935,24 +2957,23 @@ onMount(() => {
   instrumentsFullScreenQuery.addEventListener('change', syncInstrumentsFullScreen);
   // Another open Binnacle tab may erase the shared browser storage. Reset this tab's in-memory token
   // and reload so it cannot keep using credentials or cached state that the navigator just removed.
-  const privacyChannel =
-    typeof BroadcastChannel === 'undefined'
-      ? undefined
-      : new BroadcastChannel(BINNACLE_PRIVACY_CHANNEL);
-  const profileStorageKeys = new Set<string>([
+  const privacyChannel = readStorageApi(() => new BroadcastChannel(BINNACLE_PRIVACY_CHANNEL));
+  const erasedSettings = new Set<string>([
+    binnacleStorageKey('mapView'),
     binnacleStorageKey('profiles'),
     binnacleStorageKey('profileDevice'),
   ]);
   const suspendForRemoteErase = (): void => {
+    mapViewSaver.suspend();
     profilesController.suspend();
     window.location.reload();
   };
-  const onProfileStorage = (event: StorageEvent): void => {
-    if (event.newValue === null && event.key && profileStorageKeys.has(event.key)) {
+  const onErasedSettings = (event: StorageEvent): void => {
+    if (event.newValue === null && event.key && erasedSettings.has(event.key)) {
       suspendForRemoteErase();
     }
   };
-  window.addEventListener('storage', onProfileStorage);
+  window.addEventListener('storage', onErasedSettings);
   if (privacyChannel) {
     privacyChannel.onmessage = (event) => {
       if (!isRecord(event.data) || !Array.isArray(event.data.clearedOwnerIds)) return;
@@ -2971,18 +2992,20 @@ onMount(() => {
       if (clearedOwnerIds.length === 0) return;
       // Stop timers, server pushes, and post-write local acknowledgements before this tab reloads,
       // or it could recreate profile data another tab just erased.
-      profilesController.suspend();
       if (clearedOwnerIds.includes('signalk-credentials')) {
         auth.forgetDeviceCredentials(false);
       }
-      window.location.reload();
+      // Without Web Locks a second tab can still be editing when its credentials are cleared.
+      // Drop access immediately, but keep that tab's work until the navigator finishes it.
+      if (event.data.type === 'credentials-forgotten' && !localEraseSafety().allowed) return;
+      suspendForRemoteErase();
     };
   }
   return () => {
     instrumentsFullScreenQuery.removeEventListener('change', syncInstrumentsFullScreen);
     window.removeEventListener('focus', refreshProfiles);
     document.removeEventListener('visibilitychange', refreshProfiles);
-    window.removeEventListener('storage', onProfileStorage);
+    window.removeEventListener('storage', onErasedSettings);
     privacyChannel?.close();
     clearTimeout(profileStartupFallback);
   };
@@ -2999,7 +3022,7 @@ onDestroy(() => {
   companionAi.dispose();
   trends.dispose();
   timeTravel.dispose();
-  if (viewSaveTimer) clearTimeout(viewSaveTimer);
+  mapViewSaver.suspend();
   if (arrivalBannerTimer) clearTimeout(arrivalBannerTimer);
   if (privacyReloadTimer) clearTimeout(privacyReloadTimer);
   toast.dispose();

@@ -1,3 +1,4 @@
+import { readStorageApi } from '$shared/persistence';
 import { degradeToMemory, openIdbStore } from './idb';
 
 // A small append log generic over the record type so this stays domain-free (the track point
@@ -39,7 +40,7 @@ function memoryStore<T>(cap = Number.POSITIVE_INFINITY): TrackStore<T> {
 }
 
 export function createTrackStore<T>(
-  factory: IDBFactory | undefined = globalThis.indexedDB,
+  factory: IDBFactory | undefined = readStorageApi(() => globalThis.indexedDB),
   onDegrade?: () => void,
 ): TrackStore<T> {
   if (!factory) {

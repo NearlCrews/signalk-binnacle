@@ -1,9 +1,12 @@
 import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TrackRecorder } from '$entities/track';
+import type { Toast } from '$shared/lib';
 import { PersistedValue } from '$shared/settings';
 import type { AuthController } from '$shared/signalk';
+import { stubFetch } from '$shared/testing';
 import TracksPanel from './TracksPanel.svelte';
+import { createTrackController } from './track-controller.svelte';
 
 const mounted: Array<() => void> = [];
 
@@ -88,6 +91,7 @@ function mountPanel(
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   for (const dispose of mounted.splice(0).reverse()) dispose();
 });
 
@@ -229,5 +233,58 @@ describe('TracksPanel cancellation focus', () => {
 
     expect(panel.props.onTrackHome).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(destination);
+  });
+});
+
+describe('Server tracks disclosure', () => {
+  it('loads on demand, displays imported metadata, and keeps read-only actions disabled', async () => {
+    const fetch = stubFetch((url) => ({
+      ok: true,
+      body: url.endsWith('/_providers')
+        ? { tracks: { isDefault: true } }
+        : {
+            type: 'FeatureCollection',
+            features: [
+              {
+                type: 'Feature',
+                geometry: null,
+                properties: {
+                  providerId: 'tracks',
+                  id: 'tracks:42',
+                  isSelf: true,
+                  pointCount: 97,
+                  name: 'Harbor run',
+                  imported: '2026-10-01T12:00:00Z',
+                  from: '2026-10-01T10:00:00Z',
+                  to: '2026-10-01T11:00:00Z',
+                },
+              },
+            ],
+          },
+    }));
+    const controller = createTrackController({
+      origin: 'http://sk',
+      getToken: () => 'reader',
+      getRecorderPoints: () => points,
+      clearRecorderThrough: vi.fn(),
+      requestWriteAccess: vi.fn(async () => {}),
+      toast: { show: vi.fn() } as unknown as Toast,
+    });
+    const panel = mountPanel(
+      vi.fn(async () => true),
+      { writeBlocked: true },
+      { providerTracks: controller.providerTracks, provisioning: 'unprovisioned' },
+    );
+    expect(fetch).not.toHaveBeenCalled();
+    panel.click('Server tracks and GPX import');
+    await vi.waitFor(() => expect(panel.target.textContent).toContain('Harbor run'));
+    expect(panel.target.textContent).toContain('Imported');
+    for (const label of ['Trim time span', 'Import GPX']) {
+      const button = Array.from(panel.target.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === label,
+      );
+      expect(button?.disabled).toBe(true);
+    }
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

@@ -910,7 +910,12 @@ $effect(() => {
     symbols={symbolsStore}
     onDropWaypoint={waypointsController.onDropWaypoint}
     onAddNote={personalNotesController.openAdd}
-    aisTrailsAvailable={() => serverFeatures?.plugins.has('tracks') ?? false}
+    aisTrailsSource={() =>
+      serverFeatures?.tracksProvider
+        ? 'v2'
+        : serverFeatures?.plugins.has('tracks')
+          ? 'v1'
+          : undefined}
     isOnline={() => net.online}
     historyProviders={() => historyProviders}
     {timeTravel}
@@ -1379,7 +1384,6 @@ $effect(() => {
               onActivate={routeController.onActivateRoute}
               onStop={routeController.onStopCourse}
               onReverse={routeController.onReverseRoute}
-              onExportGpx={routeController.onExportRouteGpx}
               onImportGpx={routeController.onImportRouteGpx}
               planningSpeed={planningSpeedMps}
               onDelete={routeController.onDeleteRoute}
@@ -1434,6 +1438,7 @@ $effect(() => {
               shown={trackController.shownSaved}
               loadState={trackController.loadState}
               provisioning={trackController.provisioning}
+              providerTracks={trackController.providerTracks}
               busy={trackController.busy}
               routeBusy={routeController.busy}
               persistenceDegraded={trackPersistenceDegraded}

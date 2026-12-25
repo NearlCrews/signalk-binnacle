@@ -1,3 +1,4 @@
+import { readStorageApi } from '$shared/persistence';
 import { degradeToMemory, openIdbDatabase, reqPromise, txDone } from './idb';
 
 // A persistent, time-to-live key-value store backed by IndexedDB, for caching fetched data across
@@ -50,7 +51,8 @@ function memoryStore<T>(maxEntries: number): ExpiringStore<T> {
 
 export function createExpiringStore<T>(dbName: string, options: Options = {}): ExpiringStore<T> {
   const maxEntries = options.maxEntries ?? DEFAULT_MAX;
-  const factory = 'factory' in options ? options.factory : globalThis.indexedDB;
+  const factory =
+    'factory' in options ? options.factory : readStorageApi(() => globalThis.indexedDB);
   if (!factory) return memoryStore<T>(maxEntries);
 
   // Mirror every write to memory so a mid-session degrade keeps what was cached so far. Reads still

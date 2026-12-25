@@ -208,6 +208,21 @@ describe('createInstrumentsController', () => {
     ctrl.dispose();
   });
 
+  it('shows reported warnings without hiding stronger numeric alarms', () => {
+    const deps = makeDeps();
+    const ctrl = createInstrumentsController(deps);
+    const def = mustTile('depth');
+    deps.store.applyFrame(
+      selfFrame({ [`notifications.${def.zonesPath}`]: { state: 'warn', message: 'Depth' } }),
+    );
+    expect(ctrl.zoneState(def, 100)).toBe('warning');
+    expect(
+      ctrl.zoneAssessment?.(def, { state: 'live', value: '100', unit: 'm', siValue: 100 }),
+    ).toBe('Reported warning');
+    expect(ctrl.zoneState(def, 1)).toBe('alarm');
+    ctrl.dispose();
+  });
+
   it('notification override: raised alarm notification returns alarm regardless of numeric band', () => {
     const deps = makeDeps();
     deps.tilesStore.set(['depth']);

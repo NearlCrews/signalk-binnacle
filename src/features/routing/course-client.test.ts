@@ -17,6 +17,23 @@ afterEach(() => vi.restoreAllMocks());
 const ok = { ok: true, json: async () => ({}) } as Response;
 const COURSE = '/signalk/v2/api/vessels/self/navigation/course';
 
+it('refuses invalid destinations and route indices before transmitting a course', async () => {
+  const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(ok);
+  expect(await activateRoute('http://pi', 'tok', '/resources/routes/a', -1)).toBe(false);
+  expect(
+    await setDestination('http://pi', 'tok', { position: { latitude: 91, longitude: 1 } }),
+  ).toBe(false);
+  expect(await setDestination('http://pi', 'tok', { href: ' ' })).toBe(false);
+  expect(f).not.toHaveBeenCalled();
+});
+
+it('ignores malformed active route hrefs and invalid destination coordinates', () => {
+  expect(activationFromCourse({ activeRoute: { href: 4 as unknown as string } })).toEqual({});
+  expect(activationFromCourse({ nextPoint: { position: { latitude: 91, longitude: 1 } } })).toEqual(
+    {},
+  );
+});
+
 it('activateRoute PUTs the href, pointIndex, and reverse', async () => {
   const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(ok);
   expect(await activateRoute('http://pi', 'tok', '/resources/routes/abc', 0, false)).toBe(true);

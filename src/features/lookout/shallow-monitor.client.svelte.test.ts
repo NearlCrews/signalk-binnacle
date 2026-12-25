@@ -576,7 +576,8 @@ describe('createShallowController', () => {
     await flushPromises();
     flushSync();
     expect(test.controller.zonePublish.outcome).toBe('unsupported');
-    expect(test.fetchMock.mock.calls.length).toBe(callsBefore + 1);
+    // One fresh read to protect existing zones, then one write.
+    expect(test.fetchMock.mock.calls.length).toBe(callsBefore + 2);
   });
 
   it('publishes nothing when no depth source has ever published', async () => {

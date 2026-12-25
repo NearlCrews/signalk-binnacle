@@ -73,7 +73,7 @@ describe('ais trails overlay', () => {
     const overlay = createAisTrailsOverlay(
       'http://pi',
       () => undefined,
-      () => true,
+      () => 'v1',
     );
     const map = createFakeMap();
     await overlay.add(fakeOverlayContext(map));
@@ -89,7 +89,7 @@ describe('ais trails overlay', () => {
     const overlay = createAisTrailsOverlay(
       'http://pi',
       () => undefined,
-      () => false,
+      () => undefined,
     );
     const state = { zoom: 12, lng: 0, lat: 0 };
     const map = viewFakeMap(state);
@@ -106,7 +106,7 @@ describe('ais trails overlay', () => {
     const overlay = createAisTrailsOverlay(
       'http://pi',
       () => undefined,
-      () => true,
+      () => 'v1',
       () => 'vessels.urn:self',
     );
     const state = { zoom: 12, lng: 0, lat: 0 };
@@ -134,7 +134,7 @@ describe('ais trails overlay', () => {
     const overlay = createAisTrailsOverlay(
       'http://pi',
       () => undefined,
-      () => true,
+      () => 'v1',
     );
     const map = viewFakeMap({ zoom: 12, lng: 180, lat: 11 });
     const ctx = fakeOverlayContext(map);
@@ -149,7 +149,7 @@ describe('ais trails overlay', () => {
     const overlay = createAisTrailsOverlay(
       'http://pi',
       () => undefined,
-      () => true,
+      () => 'v1',
     );
     const state = { zoom: 12, lng: 0, lat: 0 };
     const map = viewFakeMap(state);
@@ -175,12 +175,69 @@ describe('ais trails overlay', () => {
     expect(spy).toHaveBeenCalledTimes(2);
   });
 
+  it('redraws a corrected interior position even when both ends stay put', async () => {
+    const trail = trailA();
+    trail.line.push([1, 1]);
+    fetchMock.mockResolvedValueOnce([trail]);
+    const overlay = createAisTrailsOverlay(
+      'http://pi',
+      () => undefined,
+      () => 'v2',
+    );
+    const map = viewFakeMap({ zoom: 12, lng: 0, lat: 0 });
+    const ctx = fakeOverlayContext(map);
+    await overlay.add(ctx);
+    const spy = vi.spyOn([...map.sources.values()][0], 'setData');
+    await settleSync(overlay, ctx);
+    fetchMock.mockResolvedValueOnce([
+      {
+        context: trail.context,
+        line: [
+          [0, 0],
+          [0.2, 0.1],
+          [1, 1],
+        ],
+      },
+    ]);
+    vi.advanceTimersByTime(30000);
+    await settleSync(overlay, ctx);
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects a late response after credentials change and immediately refreshes', async () => {
+    let answer!: (trails: AisTrail[]) => void;
+    let token = 'previous';
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const overlay = createAisTrailsOverlay(
+      'http://pi',
+      () => token,
+      () => 'v2',
+    );
+    const map = viewFakeMap({ zoom: 12, lng: 0, lat: 0 });
+    const ctx = fakeOverlayContext(map);
+    await overlay.add(ctx);
+    await settleSync(overlay, ctx);
+    token = 'current';
+    answer([trailA()]);
+    await flush();
+    expect(sourceFeatures(map, SOURCE_ID)).toHaveLength(0);
+    fetchMock.mockResolvedValueOnce([trailSelf()]);
+    await settleSync(overlay, ctx);
+    expect(fetchMock).toHaveBeenLastCalledWith('http://pi', 'current', expect.any(Array), 'v2');
+    expect(sourceFeatures(map, SOURCE_ID)).toHaveLength(1);
+  });
+
   it('holds one fetch in flight', async () => {
     fetchMock.mockImplementation(() => new Promise(() => {}));
     const overlay = createAisTrailsOverlay(
       'http://pi',
       () => undefined,
-      () => true,
+      () => 'v1',
     );
     const state = { zoom: 12, lng: 0, lat: 0 };
     const ctx = fakeOverlayContext(viewFakeMap(state));
@@ -196,7 +253,7 @@ describe('ais trails overlay', () => {
     const overlay = createAisTrailsOverlay(
       'http://pi',
       () => undefined,
-      () => true,
+      () => 'v1',
     );
     const state = { zoom: 12, lng: 0, lat: 0 };
     const map = viewFakeMap(state);
@@ -222,7 +279,7 @@ describe('ais trails overlay', () => {
     const overlay = createAisTrailsOverlay(
       'http://pi',
       () => undefined,
-      () => true,
+      () => 'v1',
     );
     const state = { zoom: 12, lng: 0, lat: 0 };
     const ctx = fakeOverlayContext(viewFakeMap(state));
@@ -246,7 +303,7 @@ describe('ais trails overlay', () => {
     const overlay = createAisTrailsOverlay(
       'http://pi',
       () => undefined,
-      () => true,
+      () => 'v1',
     );
     const state = { zoom: 12, lng: 0, lat: 0 };
     const map = viewFakeMap(state);
@@ -266,7 +323,7 @@ describe('ais trails overlay', () => {
     const overlay = createAisTrailsOverlay(
       'http://pi',
       () => undefined,
-      () => available,
+      () => (available ? 'v1' : undefined),
     );
     const state = { zoom: 12, lng: 0, lat: 0 };
     const map = viewFakeMap(state);
@@ -283,7 +340,7 @@ describe('ais trails overlay', () => {
     const overlay = createAisTrailsOverlay(
       'http://pi',
       () => undefined,
-      () => true,
+      () => 'v1',
     );
     const map = createFakeMap();
     const ctx = fakeOverlayContext(map);
@@ -301,7 +358,7 @@ describe('ais trails overlay', () => {
     const overlay = createAisTrailsOverlay(
       'http://pi',
       () => undefined,
-      () => true,
+      () => 'v1',
     );
     const map = createFakeMap();
     const ctx = fakeOverlayContext(map);
@@ -321,7 +378,7 @@ describe('ais trails overlay', () => {
     const overlay = createAisTrailsOverlay(
       'http://pi',
       () => undefined,
-      () => true,
+      () => 'v1',
     );
     const map = createFakeMap();
     const ctx = fakeOverlayContext(map);

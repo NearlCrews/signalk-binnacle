@@ -37,6 +37,25 @@ describe('PersistedValue', () => {
     write.mockRestore();
   });
 
+  it('keeps settings in memory when the localStorage getter itself throws', () => {
+    vi.stubGlobal('localStorage', undefined);
+    try {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        get() {
+          throw new DOMException('Storage blocked', 'SecurityError');
+        },
+      });
+      const setting = new PersistedValue('k', 1);
+      expect(setting.value).toBe(1);
+      setting.set(2);
+      expect(setting.value).toBe(2);
+      expect(setting.lastWriteFailed).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('reports memory-only writes when storage is unavailable', () => {
     vi.stubGlobal('localStorage', undefined);
     try {

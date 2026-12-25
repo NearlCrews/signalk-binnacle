@@ -67,7 +67,7 @@ function confirm(): void {
     <h2 id="mob-confirm-title">Man overboard</h2>
   </header>
   <p id="mob-confirm-desc" class="desc">
-    Marks the spot where MOB was pressed and sounds the alarm on every station.
+    Raises the alarm here. Other stations need a connection and server approval to receive it.
     {#if mark?.position}
       <span class="visually-hidden">
         Captured {formatClockTime(mark.epochMs, { seconds: true })} at

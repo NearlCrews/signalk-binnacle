@@ -6,32 +6,35 @@
 // contract, which AnchoredMenu itself applies through menuFocusLeft. Disabled items are excluded;
 // a consumer can include aria-disabled items when activating them explains the unavailable state.
 
-import { FOCUSABLE_SELECTOR, isRovingKey, nextRovingIndex } from './focus';
+import { isAvailableControl, isRovingKey, nextRovingIndex, tabStops } from './focus';
 
-// menuitemcheckbox covers the toolbar More menu's toggle rows; menuitem covers the rest. Both
-// exclude the disabled and aria-disabled states so the roving set matches what a pointer can
-// activate: a grayed, action-blocked row is skipped, not silently focused.
-export const MENU_ITEM_SELECTOR =
-  '[role="menuitem"]:not(:disabled):not([aria-disabled="true"]), [role="menuitemcheckbox"]:not(:disabled):not([aria-disabled="true"])';
+const enabledItems =
+  ':is([role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"]):not(:disabled)';
+export const MENU_ITEM_SELECTOR = `${enabledItems}:not([aria-disabled="true"])`;
 
 function menuItems(surface: HTMLElement | undefined, includeAriaDisabled = false): HTMLElement[] {
-  const selector = includeAriaDisabled
-    ? '[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"]:not(:disabled)'
-    : MENU_ITEM_SELECTOR;
-  return surface ? [...surface.querySelectorAll<HTMLElement>(selector)] : [];
+  if (!surface) return [];
+  return [...surface.querySelectorAll<HTMLElement>(enabledItems)].filter((item) => {
+    if (!includeAriaDisabled && item.getAttribute('aria-disabled') === 'true') {
+      item.tabIndex = -1;
+      return false;
+    }
+    return isAvailableControl(item);
+  });
 }
 
 function focusMenuItem(items: HTMLElement[], index: number): void {
   for (const [itemIndex, item] of items.entries()) item.tabIndex = itemIndex === index ? 0 : -1;
-  items[index]?.focus({ preventScroll: true });
+  items[index]?.focus();
 }
 
 export function initializeMenuFocus(
   surface: HTMLElement | undefined,
   includeAriaDisabled = false,
+  last = false,
 ): void {
   const items = menuItems(surface, includeAriaDisabled);
-  if (items.length > 0) focusMenuItem(items, 0);
+  if (items.length > 0) focusMenuItem(items, last ? items.length - 1 : 0);
 }
 
 export function handleMenuKeydown(
@@ -51,19 +54,11 @@ export function handleMenuKeydown(
   if (items.length === 0) return;
   event.preventDefault();
 
-  const current = items.indexOf(activeElement as HTMLElement);
+  const current = items.findIndex((item) => item === activeElement || item.contains(activeElement));
   focusMenuItem(items, nextRovingIndex(event.key, current, items.length));
 }
 
 // The page's focusable controls in document order, handed to menuTabTarget by the machine.
-function documentFocusables(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)];
-}
-
-// The control a forward Tab should land on (the one after the trigger, so Tab continues from the
-// trigger's place in the page rather than the surface's DOM position), or the trigger itself for a
-// reverse Tab. undefined when there is no trigger or the trigger is the last focusable control, so
-// the caller can fall back to native Tab.
 export function menuTabTarget(
   trigger: HTMLElement | undefined,
   surface: HTMLElement | undefined,
@@ -97,7 +92,7 @@ export function restoreMenuFocus(
   activeElement: Element | null = document.activeElement,
   body: HTMLElement = document.body,
 ): void {
-  if (requested?.isConnected) {
+  if (requested?.isConnected && isAvailableControl(requested)) {
     requested.focus({ preventScroll: true });
     return;
   }
@@ -117,6 +112,8 @@ export interface MenuFocusMachine {
   // The role="menu" keydown contract: arrow and Home/End roving plus the Tab redirect to the
   // control after the trigger (forward) or back to the trigger (reverse).
   handleKeydown(event: KeyboardEvent): void;
+  handleTrigger(event: KeyboardEvent, open: () => void): void;
+  positioned(): void;
   // Drive from the consumer's single open-state effect (`$effect(() => machine.syncOpen(open))`):
   // the open branch records the open and schedules the initial roving focus, the close branch runs
   // the close-focus restore, and the return value is the effect cleanup either way.
@@ -137,6 +134,7 @@ export function createMenuFocusMachine(deps: {
   includeAriaDisabled?: boolean;
 }): MenuFocusMachine {
   let wasOpen = false;
+  let startAtEnd = false;
   let requestedCloseFocus: HTMLElement | null | undefined;
 
   const close = (focusTarget?: HTMLElement | null): void => {
@@ -162,6 +160,7 @@ export function createMenuFocusMachine(deps: {
   const closed = (): (() => void) | undefined => {
     if (!wasOpen) return undefined;
     wasOpen = false;
+    startAtEnd = false;
     const target = requestedCloseFocus;
     requestedCloseFocus = undefined;
     if (target === null) return undefined;
@@ -173,17 +172,27 @@ export function createMenuFocusMachine(deps: {
 
   return {
     close,
+    handleTrigger(event, open) {
+      if (wasOpen || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      startAtEnd = event.key === 'ArrowUp';
+      open();
+    },
+    positioned() {
+      initializeMenuFocus(deps.surface(), deps.includeAriaDisabled, startAtEnd);
+    },
     handleKeydown(event: KeyboardEvent): void {
       handleMenuKeydown(
         event,
         deps.surface(),
         document.activeElement,
         (reverse) => {
-          if (reverse) {
-            close(deps.trigger());
-            return true;
-          }
-          const target = menuTabTarget(deps.trigger(), deps.surface(), false, documentFocusables());
+          const trigger = deps.trigger();
+          const target =
+            trigger && isAvailableControl(trigger)
+              ? menuTabTarget(trigger, deps.surface(), reverse, reverse ? [] : tabStops(document))
+              : undefined;
           close(target ?? null);
           return target !== undefined;
         },

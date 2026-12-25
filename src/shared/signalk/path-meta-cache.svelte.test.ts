@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { stubFetch } from '$shared/testing';
+import { jsonResponse, stubFetch } from '$shared/testing';
 import { createPathMetaCache, RETRY_DELAY_MS } from './path-meta-cache.svelte';
 
 const ORIGIN = 'https://boat.example';
@@ -24,6 +24,52 @@ describe('createPathMetaCache', () => {
     cache.load(PATH);
     expect(mock).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['refresh', 'grant'])(
+    'rejects a pending timeout from before a %s change',
+    async (change) => {
+      let token = 'original';
+      let finish!: (value: Response) => void;
+      const pending = new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+      const fetch = vi
+        .fn()
+        .mockReturnValueOnce(pending)
+        .mockResolvedValueOnce(jsonResponse(200, { timeout: 10 }));
+      vi.stubGlobal('fetch', fetch);
+      const cell = { staleWindowMs: undefined as number | undefined };
+      const cache = createPathMetaCache(ORIGIN, () => token, { cell: () => cell });
+      cache.load(PATH);
+      if (change === 'grant') token = 'replacement';
+      else cache.refresh();
+      cache.load(PATH);
+      await vi.advanceTimersByTimeAsync(0);
+      finish(jsonResponse(200, { timeout: 0 }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(cache.get(PATH)?.timeout).toBe(10);
+      expect(cell.staleWindowMs).toBe(10_000);
+    },
+  );
+
+  it.each(['refresh', 'grant'])(
+    'retires an unlimited window when a %s reload fails',
+    async (change) => {
+      const cell = { staleWindowMs: undefined as number | undefined };
+      let token = 'first';
+      const cache = createPathMetaCache(ORIGIN, () => token, { cell: () => cell });
+      stubFetch({ ok: true, body: { timeout: 0 } });
+      cache.load(PATH);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(cell.staleWindowMs).toBe(Infinity);
+      if (change === 'refresh') cache.refresh();
+      else token = 'second';
+      stubFetch({ ok: false, status: 403 });
+      cache.load(PATH);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(cell.staleWindowMs).toBeUndefined();
+    },
+  );
 
   it('writes a declared staleness window onto the handed store cell when meta settles', async () => {
     stubFetch({ ok: true, body: { units: 'm', timeout: 300 } });

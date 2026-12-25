@@ -55,7 +55,7 @@ export class RadarFrameCore {
     this.#spokesPerRev = spokesPerRev;
     this.#maxSpokeLen = maxSpokeLen;
     this.#accumulator = new Uint8Array(spokesPerRev * maxSpokeLen);
-    this.#range = initialRange > 0 ? initialRange : 0;
+    this.#range = Number.isFinite(initialRange) ? Math.max(initialRange, 0) : 0;
     this.#now = now;
   }
 

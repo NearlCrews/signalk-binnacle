@@ -70,7 +70,7 @@ function progressText(status: WarmStatus, percent: number): string {
   const saved = formatBytes(status.bytes);
   const skipped = status.skipped > 0 ? `, ${status.skipped} empty tiles skipped` : '';
   const errors = status.errors > 0 ? `, ${status.errors} errors` : '';
-  return `${percent}% saved, ${saved.value} ${saved.unit}, ${status.done} of ${status.total} tiles${skipped}${errors}`;
+  return `${percent}% complete, ${saved.value} ${saved.unit}, ${status.done} tiles saved${skipped}${errors}`;
 }
 
 function chartList(region: SavedRegionDto): string {
@@ -163,14 +163,15 @@ function chartList(region: SavedRegionDto): string {
             </button>
           </div>
         {:else if region.status === 'downloading' && live && live.total > 0}
-          {@const percent = Math.round((live.done / live.total) * 100)}
+          {@const completed = live.done + live.skipped}
+          {@const percent = Math.round((completed / live.total) * 100)}
           <div
             class="progress-track"
             role="progressbar"
             aria-label="Download progress"
             aria-valuemin="0"
             aria-valuemax={live.total}
-            aria-valuenow={live.done}
+            aria-valuenow={completed}
             aria-valuetext={progressText(live, percent)}
           >
             <div class="progress-fill" style:inline-size="{percent}%"></div>

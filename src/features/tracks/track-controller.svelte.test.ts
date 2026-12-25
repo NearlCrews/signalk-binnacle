@@ -25,13 +25,13 @@ const points: TrackPoint[] = [
   { lat: 1.001, lon: 1, t: 10_000, sog: 1 },
 ];
 
-function makeController() {
+function makeController(getToken = () => 'token') {
   const clearRecorderThrough = vi.fn();
   const toast = { show: vi.fn() } as unknown as Toast;
   const requestWriteAccess = vi.fn(async () => {});
   const controller = createTrackController({
     origin: 'http://sk',
-    getToken: () => 'token',
+    getToken,
     requestWriteAccess,
     getRecorderPoints: () => points,
     clearRecorderThrough,
@@ -49,6 +49,49 @@ describe('createTrackController', () => {
     vi.mocked(tracksClient.deleteTrack).mockResolvedValue('ok');
   });
 
+  it('retains history across a same-token outage and clears it on a credential switch', async () => {
+    let token = 'first';
+    const { controller } = makeController(() => token);
+    vi.mocked(tracksClient.fetchSavedTracks)
+      .mockResolvedValueOnce([{ id: 'a', name: 'Original', points: [points] }])
+      .mockResolvedValue(undefined);
+    await controller.refreshSession();
+    controller.onToggleSaved('a', true);
+    const first = controller.providerTracks.session;
+    await controller.refreshSession();
+    expect(controller.providerTracks.session).not.toBe(first);
+    expect(controller.savedTracks).toHaveLength(1);
+    expect(controller.shownSaved.has('a')).toBe(true);
+    token = 'replacement';
+    await controller.refreshSession();
+    expect(controller.savedTracks).toHaveLength(0);
+    expect(controller.shownSaved.has('a')).toBe(false);
+    expect(controller.loadState).toBe('error');
+  });
+
+  it('clears only the accepted recording prefix when access changes during a save', async () => {
+    let token = 'first';
+    const { controller, clearRecorderThrough } = makeController(() => token);
+    const pending = controller.onSaveTrack('Original');
+    token = 'replacement';
+    vi.mocked(tracksClient.fetchSavedTracks).mockResolvedValue(undefined);
+    await controller.refreshSession();
+    expect(await pending).toBe(true);
+    expect(clearRecorderThrough).toHaveBeenCalledWith(10_000);
+    expect(controller.savedTracks).toHaveLength(0);
+  });
+
+  it('does not let a previous session request an upgrade after a refused delete', async () => {
+    let token = 'first';
+    const { controller, requestWriteAccess } = makeController(() => token);
+    vi.mocked(tracksClient.deleteTrack).mockResolvedValueOnce('access-denied');
+    const pending = controller.onDeleteSavedTrack('a');
+    token = 'replacement';
+    await pending;
+    expect(requestWriteAccess).not.toHaveBeenCalled();
+    expect(tracksClient.fetchSavedTracks).toHaveBeenCalledWith('http://sk', 'replacement');
+  });
+
   it('does not let an older refresh overwrite a newer response', async () => {
     const { controller } = makeController();
     let resolveFirst!: (tracks: tracksClient.SavedTrack[]) => void;
@@ -60,6 +103,23 @@ describe('createTrackController', () => {
     resolveFirst([{ id: 'old', name: 'Old', points: [points] }]);
     await first;
     expect(controller.savedTracks.map((track) => track.id)).toEqual(['new']);
+  });
+
+  it('lets an in-flight list finish after a failed mutation', async () => {
+    const { controller } = makeController();
+    let resolveList!: (saved: tracksClient.SavedTrack[]) => void;
+    vi.mocked(tracksClient.fetchSavedTracks).mockImplementationOnce(
+      () => new Promise((resolve) => (resolveList = resolve)),
+    );
+    const first = controller.refreshSavedTracks();
+    vi.mocked(tracksClient.saveTrack).mockResolvedValue('failed');
+    vi.mocked(tracksClient.deleteTrack).mockResolvedValue('failed');
+    await controller.onSaveTrack('Failed');
+    await controller.onDeleteSavedTrack('a');
+    resolveList([{ id: 'a', name: 'Original', points: [points] }]);
+    await first;
+    expect(controller.loadState).toBe('ready');
+    expect(controller.savedTracks[0]?.id).toBe('a');
   });
 
   it('keeps a successful save locally when the follow-up refresh fails', async () => {

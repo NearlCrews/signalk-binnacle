@@ -5,7 +5,6 @@ import {
   ALL_ATONS_CONTEXT,
   ALL_SAR_CONTEXT,
   ALL_VESSELS_CONTEXT,
-  appendToken,
   type ConnectionPhase,
   discoverStreamUrl,
   isConnectionDown,
@@ -34,17 +33,19 @@ interface StreamControllerDeps {
   onWorkerRestart?: () => void;
 }
 
+// Signal K applies minPeriod as a leading-edge debounce. Reserve it for periodic sensors:
+// dropping a rapid clear, escalation, or control change can leave the helm in the wrong state.
 const SUBSCRIPTIONS = [
-  { path: 'radars.*.controls.*' as Path, policy: 'instant' as const, minPeriod: 200 },
+  { path: 'radars.*.controls.*' as Path, policy: 'instant' as const },
   { path: SK_PATHS.headingTrue, policy: 'instant' as const, minPeriod: 200 },
   { path: SK_PATHS.position, policy: 'instant' as const, minPeriod: 1000 },
   { path: SK_PATHS.courseOverGroundTrue, policy: 'instant' as const, minPeriod: 1000 },
   { path: SK_PATHS.speedOverGround, policy: 'instant' as const, minPeriod: 1000 },
-  { path: SK_PATHS.courseNextPoint, policy: 'instant' as const, minPeriod: 1000 },
-  { path: SK_PATHS.coursePreviousPoint, policy: 'instant' as const, minPeriod: 1000 },
-  { path: SK_PATHS.courseActiveRoute, policy: 'instant' as const, minPeriod: 1000 },
-  { path: SK_PATHS.courseArrivalCircle, policy: 'instant' as const, minPeriod: 1000 },
-  { path: COURSE_TARGET_ARRIVAL_TIME_PATH as Path, policy: 'instant' as const, minPeriod: 1000 },
+  { path: SK_PATHS.courseNextPoint, policy: 'instant' as const },
+  { path: SK_PATHS.coursePreviousPoint, policy: 'instant' as const },
+  { path: SK_PATHS.courseActiveRoute, policy: 'instant' as const },
+  { path: SK_PATHS.courseArrivalCircle, policy: 'instant' as const },
+  { path: COURSE_TARGET_ARRIVAL_TIME_PATH as Path, policy: 'instant' as const },
   { path: SK_PATHS.courseCalcValuesAll, policy: 'instant' as const, minPeriod: 1000 },
   { path: SK_PATHS.depthBelowTransducer, policy: 'instant' as const, minPeriod: 1000 },
   { path: SK_PATHS.depthBelowKeel, policy: 'instant' as const, minPeriod: 1000 },
@@ -58,11 +59,11 @@ const SUBSCRIPTIONS = [
   { path: SK_PATHS.designAirHeight, policy: 'instant' as const, minPeriod: 5000 },
   { path: SK_PATHS.designLength, policy: 'instant' as const, minPeriod: 5000 },
   { path: SK_PATHS.designBeam, policy: 'instant' as const, minPeriod: 5000 },
-  { path: SK_PATHS.environmentMode, policy: 'instant' as const, minPeriod: 5000 },
-  { path: SK_PATHS.autopilotAll, policy: 'instant' as const, minPeriod: 1000 },
-  { path: SK_PATHS.anchorPosition, policy: 'instant' as const, minPeriod: 1000 },
-  { path: SK_PATHS.anchorMaxRadius, policy: 'instant' as const, minPeriod: 1000 },
-  { path: SK_PATHS.allNotifications, policy: 'instant' as const, minPeriod: 1000 },
+  { path: SK_PATHS.environmentMode, policy: 'instant' as const },
+  { path: SK_PATHS.autopilotAll, policy: 'instant' as const },
+  { path: SK_PATHS.anchorPosition, policy: 'instant' as const },
+  { path: SK_PATHS.anchorMaxRadius, policy: 'instant' as const },
+  { path: SK_PATHS.allNotifications, policy: 'instant' as const },
   {
     path: SK_PATHS.position,
     context: ALL_VESSELS_CONTEXT,
@@ -218,11 +219,6 @@ export function createStreamController(deps: StreamControllerDeps) {
   // location-derived streamUrl stands in, which is exactly the pre-discovery behavior.
   let discoveredStream: string | undefined;
 
-  function streamUrlFor(token: string | undefined): string {
-    if (!discoveredStream) return streamUrl(token);
-    return token ? appendToken(discoveredStream, token) : discoveredStream;
-  }
-
   async function connect(restartWorker = false): Promise<void> {
     if (connecting || disposed || !deps.accessResolved()) return;
     connecting = true;
@@ -241,7 +237,10 @@ export function createStreamController(deps: StreamControllerDeps) {
     streamToken = token;
     deps.onToken(token);
     try {
-      await boundedWorkerCall(deps.client.connect(streamUrlFor(token), deps.onFrame));
+      await boundedWorkerCall(
+        deps.client.connect(streamUrl(token, discoveredStream), deps.onFrame),
+      );
+      if (disposed || currentAttempt !== attempt) return;
       await boundedWorkerCall(deps.client.raw.subscribe(SUBSCRIPTIONS));
       if (disposed || currentAttempt !== attempt) return;
       connected = true;
@@ -270,6 +269,7 @@ export function createStreamController(deps: StreamControllerDeps) {
     // (reachable through the bounded timeout) must not error a session a newer attempt healed,
     // nor release a latch that newer attempt owns.
     const currentAttempt = ++attempt;
+    const token = streamToken;
     try {
       await boundedWorkerCall(deps.client.reconnect());
     } catch (cause) {
@@ -279,6 +279,9 @@ export function createStreamController(deps: StreamControllerDeps) {
       error = true;
     } finally {
       if (currentAttempt === attempt) connecting = false;
+    }
+    if (!disposed && currentAttempt === attempt && connected && streamToken !== token) {
+      void reconnectClient();
     }
   }
 
@@ -309,19 +312,21 @@ export function createStreamController(deps: StreamControllerDeps) {
   // A changed token (a read/write upgrade, a cross-tab adoption) must reach the worker's stored
   // stream URL, or every later reconnect reopens with the stale grant: an unauthenticated socket on
   // a secured server opens but delivers nothing, so the badge would read Connected while data
-  // silently stops. The live socket is left alone; a stream already down reconnects now so it picks
-  // the new credentials up immediately.
+  // silently stops. The server authenticates at handshake time, so even an open socket needs
+  // to reconnect on a grant change. Worker calls arrive in order, with setUrl before reconnect.
   $effect(() => {
     const token = deps.token();
     if (disposed || token === streamToken) return;
     streamToken = token;
     deps.onToken(token);
-    void boundedWorkerCall(deps.client.raw.setUrl(streamUrlFor(token))).catch((cause) => {
-      // The push is lost against a dying worker; onWorkerFailure's restart rebuilds the URL from
-      // the live getter, so this only needs to be observable, not retried.
-      console.warn('Signal K worker did not accept the new stream URL', cause);
-    });
-    if (isConnectionDown(deps.store.connection.phase)) reconnect();
+    void boundedWorkerCall(deps.client.raw.setUrl(streamUrl(token, discoveredStream))).catch(
+      (cause) => {
+        // The push is lost against a dying worker; onWorkerFailure's restart rebuilds the URL from
+        // the live getter, so this only needs to be observable, not retried.
+        console.warn('Signal K worker did not accept the new stream URL', cause);
+      },
+    );
+    if (connected || isConnectionDown(deps.store.connection.phase)) reconnect();
   });
 
   $effect(() => {

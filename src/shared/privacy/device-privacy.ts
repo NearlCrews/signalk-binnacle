@@ -91,7 +91,12 @@ export class DevicePrivacyController {
   // Credentials are their own operation. Erasing device data does not silently revoke or forget a
   // Signal K token, and forgetting a token does not remove offline charts or user preferences.
   forgetCredentials(): Promise<PrivacyReport> {
-    return this.#clear('forget-credentials', 'credentials', 'credentials-forgotten');
+    // Both actions reload all tabs, so either can discard an in-progress edit.
+    return this.#eraseAfterSafetyCheck(
+      'forget-credentials',
+      ['credentials'],
+      'credentials-forgotten',
+    );
   }
 
   async eraseDeviceData(): Promise<PrivacyReport> {
@@ -107,7 +112,7 @@ export class DevicePrivacyController {
   }
 
   async #eraseAfterSafetyCheck(
-    operation: Extract<PrivacyOperation, 'erase-device-data' | 'erase-all-local-data'>,
+    operation: PrivacyOperation,
     dataClasses: readonly PrivacyDataClass[],
     eventType: PrivacyBroadcastEvent['type'],
   ): Promise<PrivacyReport> {
@@ -141,11 +146,10 @@ export class DevicePrivacyController {
 
   async #clear(
     operation: PrivacyOperation,
-    dataClass: PrivacyDataClass | readonly PrivacyDataClass[],
+    dataClasses: readonly PrivacyDataClass[],
     eventType: PrivacyBroadcastEvent['type'],
   ): Promise<PrivacyReport> {
-    const dataClasses = new Set(Array.isArray(dataClass) ? dataClass : [dataClass]);
-    const owners = [...dataClasses]
+    const owners = dataClasses
       .flatMap((value) => this.#registry.owners(value))
       .sort((left, right) => (left.clearPriority ?? 0) - (right.clearPriority ?? 0));
     const clearedOwnerIds: string[] = [];
@@ -261,31 +265,24 @@ export class PrivacyActivityCoordinator {
   }
 }
 
-type LocalStorageLike = Pick<Storage, 'getItem' | 'key' | 'length' | 'removeItem'>;
+type LocalStorageLike = Pick<Storage, 'removeItem'>;
 
-interface LocalStorageOwnerOptions {
-  id: string;
-  dataClass: PrivacyDataClass;
-  storage: LocalStorageLike;
-  keys?: readonly string[];
-  prefixes?: readonly string[];
-  excludeKeys?: readonly string[];
+function storageUnavailable(): never {
+  throw new Error('Browser storage is unavailable.');
 }
 
-function createLocalStorageOwner(options: LocalStorageOwnerOptions): PrivacyStorageOwner {
-  const exact = new Set(options.keys ?? []);
-  const prefixes = [...(options.prefixes ?? [])];
-  const excluded = new Set(options.excludeKeys ?? []);
+function createLocalStorageOwner(options: {
+  id: string;
+  dataClass: PrivacyDataClass;
+  storage?: LocalStorageLike;
+  keys: readonly string[];
+}): PrivacyStorageOwner {
   return {
     id: options.id,
     dataClass: options.dataClass,
     clear() {
-      const owned = new Set(exact);
-      for (let index = 0; index < options.storage.length; index += 1) {
-        const key = options.storage.key(index);
-        if (key && prefixes.some((prefix) => key.startsWith(prefix))) owned.add(key);
-      }
-      for (const key of owned) if (!excluded.has(key)) options.storage.removeItem(key);
+      if (!options.storage) return storageUnavailable();
+      for (const key of options.keys) options.storage.removeItem(key);
     },
   };
 }
@@ -502,9 +499,10 @@ export interface BinnaclePrivacyRegistryOptions {
   localStorage?: LocalStorageLike;
   // With 'open' also present (the real IDBFactory has it), the erase additionally clears
   // Binnacle's records from the origin-shared cache-expiration metadata databases.
-  indexedDB?: Pick<IDBFactory, 'deleteDatabase'> & Partial<ExpirationIdbFactory>;
-  cacheStorage?: Pick<CacheStorage, 'delete' | 'keys'>;
-  serviceWorker?: Pick<ServiceWorkerContainer, 'getRegistrations'>;
+  // null means browser policy denied access to the property. An absent API is undefined.
+  indexedDB?: (Pick<IDBFactory, 'deleteDatabase'> & Partial<ExpirationIdbFactory>) | null;
+  cacheStorage?: Pick<CacheStorage, 'delete' | 'keys'> | null;
+  serviceWorker?: Pick<ServiceWorkerContainer, 'getRegistrations'> | null;
   // Deployment scope varies with the Signal K base path, so callers must provide exact scopes.
   serviceWorkerScopes?: readonly string[];
   additionalCacheNames?: readonly string[];
@@ -517,15 +515,17 @@ export function createBinnaclePrivacyRegistry(
   options: BinnaclePrivacyRegistryOptions,
 ): PrivacyStorageRegistry {
   const registry = new PrivacyStorageRegistry();
-  if (options.localStorage) {
-    registry.register(
-      createLocalStorageOwner({
-        id: 'signalk-credentials',
-        dataClass: 'credentials',
-        storage: options.localStorage,
-        keys: BINNACLE_CREDENTIAL_KEYS,
-      }),
-    );
+  // A missing credential store cannot count as a successful sign-out. The app passes the
+  // localStorage key explicitly even when the browser has denied access to the property.
+  registry.register(
+    createLocalStorageOwner({
+      id: 'signalk-credentials',
+      dataClass: 'credentials',
+      storage: options.localStorage,
+      keys: BINNACLE_CREDENTIAL_KEYS,
+    }),
+  );
+  if ('localStorage' in options) {
     registry.register(
       createLocalStorageOwner({
         id: 'local-settings',
@@ -534,6 +534,14 @@ export function createBinnaclePrivacyRegistry(
         keys: BINNACLE_LOCAL_DATA_KEYS,
       }),
     );
+  }
+  for (const [id, api] of [
+    ['indexed-db', options.indexedDB],
+    ['cache-storage', options.cacheStorage],
+    ['service-worker', options.serviceWorker],
+  ] as const) {
+    if (api === null)
+      registry.register({ id, dataClass: 'device-data', clear: storageUnavailable });
   }
   if (options.indexedDB) {
     registry.register(

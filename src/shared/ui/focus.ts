@@ -47,15 +47,28 @@ export const onKeydownAction: Action<HTMLElement, ((event: KeyboardEvent) => voi
   };
 };
 
-export const FOCUSABLE_SELECTOR =
+const FOCUSABLE_SELECTOR =
   'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+export function isAvailableControl(element: HTMLElement): boolean {
+  return (
+    !element.closest('[inert]') &&
+    !element.matches(':disabled') &&
+    element.getClientRects().length > 0 &&
+    getComputedStyle(element).visibility === 'visible'
+  );
+}
+
+export function tabStops(root: ParentNode): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
+    (element) => element.tabIndex >= 0 && isAvailableControl(element),
+  );
+}
 
 export const trapFocus: Action<HTMLElement, boolean> = (node, enabled) => {
   function onKeydown(event: KeyboardEvent): void {
     if (!enabled || event.key !== 'Tab') return;
-    const focusable = [...node.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
-      (element) => !element.hidden && element.getClientRects().length > 0,
-    );
+    const focusable = tabStops(node);
     if (focusable.length === 0) {
       event.preventDefault();
       node.focus({ preventScroll: true });

@@ -268,8 +268,8 @@ describe('AlarmsPanel shallow water section', () => {
   it('offers the publish action with the honesty note when the action group is wired', () => {
     const body = renderPanel({}, withPublish());
     expect(body).toContain('Publish to the boat');
-    expect(body).toContain('every station and app on the boat alarms on it');
-    expect(body).toContain('a server administrator can edit or remove it');
+    expect(body).toContain("stations that use the server's depth zones");
+    expect(body).toContain('A server administrator can edit or remove it');
     expect(body).toContain("this display's fallback when no server zone exists");
     expect(body).not.toMatch(new RegExp(`${PUBLISH_BUTTON_TITLE}[^>]*disabled`));
   });
@@ -301,7 +301,7 @@ describe('AlarmsPanel shallow water section', () => {
 
   it('renders each publish outcome, naming the manual path when the server lacks the route', () => {
     expect(renderPanel({}, withPublish({ outcome: 'published' }))).toContain(
-      "The server's depth zone now arms every station",
+      'Signal K accepted the depth zone',
     );
     const unsupported = renderPanel({}, withPublish({ outcome: 'unsupported' }));
     expect(unsupported).toContain('did not accept the zone write');

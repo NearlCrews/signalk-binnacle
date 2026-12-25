@@ -1,4 +1,10 @@
-import { type MetaZone, putPathMetaZones, type ResourceMutationResult } from '$shared/signalk';
+import { isRecord } from '$shared/lib';
+import {
+  fetchAuthedJsonOutcome,
+  type MetaZone,
+  putPathMetaZones,
+  type ResourceMutationResult,
+} from '$shared/signalk';
 
 // The zone Binnacle publishes for a below-limit depth alarm. Danger for depth is BELOW the bound,
 // so the zone is upper-bounded with no lower bound: zoneStateFor bands right-open [lower, upper),
@@ -26,6 +32,31 @@ export async function publishShallowZones(
   token: string | undefined,
   path: string,
   limitMeters: number,
+  current: () => boolean = () => true,
 ): Promise<ShallowPublishOutcome> {
-  return OUTCOMES[await putPathMetaZones(origin, token, path, shallowAlarmZones(limitMeters))];
+  if (!Number.isFinite(limitMeters) || limitMeters <= 0) return 'failed';
+  // PUT replaces the whole array. Read it at confirmation time so a shallow limit cannot
+  // erase an administrator's other warnings, emergency bands, or custom zone fields.
+  const url = `${origin}/signalk/v1/api/vessels/self/${path.replaceAll('.', '/')}/meta`;
+  const meta = await fetchAuthedJsonOutcome<unknown>(url, token);
+  if (!current() || meta.state === 'failed') return 'failed';
+  if (meta.state === 'ok' && !isRecord(meta.value)) return 'failed';
+  const zones = isRecord(meta.value) ? (meta.value.zones ?? []) : [];
+  if (!Array.isArray(zones)) return 'failed';
+  const retained: MetaZone[] = [];
+  for (const zone of zones) {
+    if (!isRecord(zone) || typeof zone.state !== 'string') return 'failed';
+    if (
+      zone.state === 'alarm' &&
+      zone.message === 'Shallow water' &&
+      typeof zone.upper === 'number' &&
+      zone.upper <= limitMeters &&
+      Object.keys(zone).length === 3
+    )
+      continue;
+    retained.push({ ...zone, state: zone.state });
+  }
+  return OUTCOMES[
+    await putPathMetaZones(origin, token, path, [...retained, ...shallowAlarmZones(limitMeters)])
+  ];
 }

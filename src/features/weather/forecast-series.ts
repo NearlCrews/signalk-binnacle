@@ -21,7 +21,7 @@ const COMPATIBLE_VALID_TIME_MS = 3 * HOUR_MS;
 const PRESSURE_TREND_WINDOW_H = PRESSURE_TREND_WINDOW_MS / HOUR_MS;
 const GALE_MS = knotsToMetersPerSecond(34);
 const STORM_MS = knotsToMetersPerSecond(48);
-const DENSE_FOG_VISIBILITY_M = 1000;
+const LOW_VISIBILITY_M = 1000;
 // WMO weather interpretation codes for fog and depositing rime fog. The code catches fog the
 // visibility number misses (a coarse grid cell can average above the threshold while the point
 // forecast still says fog).
@@ -90,9 +90,9 @@ function freeAtTime(
     : undefined;
 }
 
-const NON_DATA_KEYS = new Set(['timeMs', 'provenance', 'riskCues']);
+const NON_DATA_KEYS = new Set(['timeMs', 'provenance', 'riskCues', 'precipIsRate', 'gridFill']);
 
-function hasData(point: PointConditions | undefined): boolean {
+function hasData(point: PointConditions | undefined): point is PointConditions {
   if (!point) return false;
   return Object.entries(point).some(
     ([key, value]) => !NON_DATA_KEYS.has(key) && value !== undefined,
@@ -105,22 +105,43 @@ export function mergeConditions(
   free: PointConditions | undefined,
   provider: PointConditions | undefined,
 ): PointConditions | undefined {
-  if (!provider) return free;
+  if (!hasData(provider)) return free;
   if (!free || Math.abs(provider.timeMs - free.timeMs) > COMPATIBLE_VALID_TIME_MS) return provider;
-  const providerHasData = hasData(provider);
-  const freeContributed = Object.entries(free).some(
-    ([key, value]) =>
+  const fields = Object.keys(free).filter(
+    (key) =>
       !NON_DATA_KEYS.has(key) &&
-      value !== undefined &&
+      free[key as keyof PointConditions] !== undefined &&
       provider[key as keyof PointConditions] === undefined,
   );
+  if (!fields.length) return { ...provider, provenance: 'provider' };
   return {
     ...free,
     ...Object.fromEntries(Object.entries(provider).filter(([, value]) => value !== undefined)),
     timeMs: provider.timeMs,
-    provenance:
-      providerHasData && freeContributed ? 'mixed' : providerHasData ? 'provider' : 'Open-Meteo',
+    provenance: 'mixed',
+    gridFill: { timeMs: free.timeMs, fields },
   };
+}
+
+// A provider step can borrow missing fields from a nearby model step for display. A compound
+// cue needs one source at one valid time, and a trend needs the actual times of its two samples.
+function sample(row: PointConditions, field: keyof PointConditions) {
+  if (row.provenance !== 'mixed') return { source: row.provenance, timeMs: row.timeMs };
+  if (!row.gridFill) return undefined;
+  return row.gridFill.fields.includes(field)
+    ? { source: 'Open-Meteo', timeMs: row.gridFill.timeMs }
+    : { source: 'provider', timeMs: row.timeMs };
+}
+
+function sameSample(row: PointConditions, ...fields: (keyof PointConditions)[]): boolean {
+  const first = sample(row, fields[0]);
+  return (
+    !!first &&
+    fields.every((field) => {
+      const other = sample(row, field);
+      return other && first.source === other.source && first.timeMs === other.timeMs;
+    })
+  );
 }
 
 export function separateObservedConditions(
@@ -128,7 +149,7 @@ export function separateObservedConditions(
   provider: { cond: PointConditions; observed: boolean } | undefined,
 ): { current: PointConditions | undefined; model: PointConditions | undefined } {
   const merged = mergeConditions(free, provider?.cond);
-  if (!provider?.observed) return { current: merged, model: undefined };
+  if (!provider?.observed || !hasData(provider.cond)) return { current: merged, model: undefined };
   return { current: provider.cond, model: merged?.provenance === 'mixed' ? free : undefined };
 }
 
@@ -142,15 +163,15 @@ export function forecastRiskCues(rows: PointConditions[]): PointConditions[] {
       row.windMs !== undefined &&
       row.gustMs !== undefined &&
       row.gustMs >= SQUALL_GUST_RATIO * row.windMs &&
-      row.gustMs >= SQUALL_GUST_FLOOR_MS
+      row.gustMs >= SQUALL_GUST_FLOOR_MS &&
+      sameSample(row, 'windMs', 'gustMs')
     ) {
       cues.push('Squall risk');
     }
-    if (
-      (row.visibilityM !== undefined && row.visibilityM <= DENSE_FOG_VISIBILITY_M) ||
-      (row.weatherCode !== undefined && FOG_WEATHER_CODES.has(row.weatherCode))
-    ) {
-      cues.push('Dense fog');
+    if (row.weatherCode !== undefined && FOG_WEATHER_CODES.has(row.weatherCode)) {
+      cues.push('Fog');
+    } else if (row.visibilityM !== undefined && row.visibilityM <= LOW_VISIBILITY_M) {
+      cues.push('Low visibility');
     }
     if (row.waveHeightM !== undefined && row.waveHeightM >= ROUGH_SEA_HEIGHT_M) {
       cues.push('Rough seas');
@@ -159,9 +180,12 @@ export function forecastRiskCues(rows: PointConditions[]): PointConditions[] {
       row.waveHeightM !== undefined &&
       row.wavePeriodS !== undefined &&
       row.wavePeriodS > 0 &&
+      sameSample(row, 'waveHeightM', 'wavePeriodS') &&
       row.waveHeightM > (row.wavePeriodS * row.wavePeriodS) / STEEP_SEA_PERIOD_DIVISOR
     ) {
-      cues.push('Steep seas');
+      // Below the smooth-to-slight sea-state boundary, describe the chop without suppressing
+      // the steepness cue for small craft.
+      cues.push(row.waveHeightM < 0.5 ? 'Steep chop' : 'Steep seas');
     }
     if (row.currentSpeedMs !== undefined && row.currentSpeedMs >= STRONG_CURRENT_MS) {
       cues.push('Strong current');
@@ -173,6 +197,7 @@ export function forecastRiskCues(rows: PointConditions[]): PointConditions[] {
       row.windMs >= OPPOSED_WIND_MIN_MS &&
       row.fromRad !== undefined &&
       row.currentDirectionRad !== undefined &&
+      sameSample(row, 'windMs', 'fromRad', 'currentSpeedMs', 'currentDirectionRad') &&
       // fromRad is where the wind comes FROM and currentDirectionRad is where the current flows
       // TOWARD, so the wind blows against the current exactly when the two angles align: the wind
       // arrives from the compass point the current is carrying the water toward.
@@ -182,8 +207,10 @@ export function forecastRiskCues(rows: PointConditions[]): PointConditions[] {
     }
     const previous = rows[index - 1];
     if (previous?.pressurePa !== undefined && row.pressurePa !== undefined) {
-      const elapsed = row.timeMs - previous.timeMs;
-      if (elapsed > 0) {
+      const before = sample(previous, 'pressurePa');
+      const after = sample(row, 'pressurePa');
+      if (before && after && before.source === after.source && after.timeMs > before.timeMs) {
+        const elapsed = after.timeMs - before.timeMs;
         const fallPa3h =
           ((row.pressurePa - previous.pressurePa) * PRESSURE_TREND_WINDOW_MS) / elapsed;
         if (fallPa3h <= RAPID_PRESSURE_FALL_PA_3H) cues.push('Rapid pressure fall');
@@ -222,7 +249,12 @@ function pickRows(
   if (hasProvider && parsedSeries) {
     const seenTimes = new Set<number>();
     const providerRows = parsedSeries
-      .filter((conditions) => !Number.isNaN(conditions.timeMs) && conditions.timeMs >= targetMs)
+      .filter(
+        (conditions) =>
+          Number.isFinite(conditions.timeMs) &&
+          conditions.timeMs >= targetMs &&
+          hasData(conditions),
+      )
       .sort((a, b) => a.timeMs - b.timeMs)
       .filter((conditions) => {
         if (seenTimes.has(conditions.timeMs)) return false;

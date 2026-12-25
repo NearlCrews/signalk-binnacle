@@ -26,6 +26,10 @@
     background-color var(--transition-fast),
     color var(--transition-fast);
 }
+.icon-btn:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: not-allowed;
+}
 @media (hover: hover) and (pointer: fine) {
   .icon-btn:hover:not(:disabled),
   .panel-close:hover:not(:disabled),
@@ -36,10 +40,6 @@
 }
 .icon-btn:active:not(:disabled) {
   filter: brightness(var(--brightness-press));
-}
-.icon-btn:disabled {
-  opacity: var(--disabled-opacity);
-  cursor: not-allowed;
 }
 .icon-btn[aria-pressed="true"] {
   color: var(--accent);

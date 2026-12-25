@@ -212,33 +212,36 @@ describe('fetchSavedTracks', () => {
     expect(tracks?.[0].endMs).toBeUndefined();
   });
 
-  it('drops malformed stamps to untimed points and spans the remaining valid ones', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        jsonResponse(200, {
-          t1: {
-            geometry: {
-              type: 'LineString',
-              coordinates: [
-                [0, 0],
-                [1, 1],
-                [2, 2],
-              ],
+  it.each(['not-a-time', '2026-08-29T10:00:10', '2026-02-29T10:00:00Z'])(
+    'drops the malformed time %s while keeping verified instants',
+    async (stamp) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(
+          jsonResponse(200, {
+            t1: {
+              geometry: {
+                type: 'LineString',
+                coordinates: [
+                  [0, 0],
+                  [1, 1],
+                  [2, 2],
+                ],
+              },
+              // A LineString's coordTimes is one flat array. The middle stamp is not a time.
+              properties: {
+                coordTimes: ['2026-08-29T10:00:00.000Z', stamp, '2026-08-29T10:00:20.000Z'],
+              },
             },
-            // A LineString's coordTimes is one flat array. The middle stamp is not a time.
-            properties: {
-              coordTimes: ['2026-08-29T10:00:00.000Z', 'not-a-time', '2026-08-29T10:00:20.000Z'],
-            },
-          },
-        }),
-      ),
-    );
-    const tracks = await fetchSavedTracks('http://pi');
-    expect(tracks?.[0].points[0].map((point) => point.t)).toEqual([T0, 0, T0 + 20_000]);
-    expect(tracks?.[0].startMs).toBe(T0);
-    expect(tracks?.[0].endMs).toBe(T0 + 20_000);
-  });
+          }),
+        ),
+      );
+      const tracks = await fetchSavedTracks('http://pi');
+      expect(tracks?.[0].points[0].map((point) => point.t)).toEqual([T0, 0, T0 + 20_000]);
+      expect(tracks?.[0].startMs).toBe(T0);
+      expect(tracks?.[0].endMs).toBe(T0 + 20_000);
+    },
+  );
 
   it('leaves a lone valid stamp spanless: one moment is not a span', async () => {
     vi.stubGlobal(
@@ -275,6 +278,45 @@ describe('fetchSavedTracks', () => {
     expect(tracks?.[0].startMs).toBe(T0);
     expect(tracks?.[0].endMs).toBe(T0 + 10_000);
     expect(tracks?.[0].points[0].map((point) => point.t)).toEqual([T0, T0 + 10_000]);
+  });
+
+  it('preserves nested import metadata and splits at bad fixes without shifting times', async () => {
+    const geometry = {
+      type: 'LineString',
+      coordinates: [
+        [0, 1],
+        [1, 1],
+        [2, 99],
+        [3, 1],
+        [4, 1],
+      ],
+    };
+    const coordTimes = [0, 1, 2, 3, 4].map((n) => new Date(T0 + n * 1000).toISOString());
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse(200, {
+          track: {
+            feature: {
+              geometry,
+              properties: { name: 'Named', imported: coordTimes[0], coordTimes },
+            },
+          },
+        }),
+      ),
+    );
+    const tracks = await fetchSavedTracks('http://pi');
+    expect(tracks?.[0]).toMatchObject({ name: 'Named', imported: true });
+    expect(tracks?.[0].points.map((line) => line.map(({ lon, t }) => [lon, t]))).toEqual([
+      [
+        [0, T0],
+        [1, T0 + 1000],
+      ],
+      [
+        [3, T0 + 3000],
+        [4, T0 + 4000],
+      ],
+    ]);
   });
 
   it('stops decoding entries after the saved-track limit', async () => {

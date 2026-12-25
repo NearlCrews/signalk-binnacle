@@ -54,7 +54,6 @@ export interface ProfileSyncResult {
 
 class LocalProfileAdapter implements ProfileAdapter {
   load(): ProfilesState | undefined {
-    if (typeof localStorage === 'undefined') return undefined;
     let raw: string | null;
     let deviceRaw: string | null;
     try {
@@ -92,7 +91,6 @@ class LocalProfileAdapter implements ProfileAdapter {
   }
 
   save(state: ProfilesState): void {
-    if (typeof localStorage === 'undefined') return;
     try {
       const { activeId, applied, ...library } = state;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(library));
@@ -594,7 +592,7 @@ export class ProfileStore {
 
   async syncWithServer(
     server: AsyncProfileAdapter,
-    options: { discardUnsyncedProfileIds?: readonly string[] } = {},
+    options: { discardUnsyncedProfileIds?: () => readonly string[] } = {},
   ): Promise<ProfileSyncResult> {
     if (this.#persistenceSuspended) return { ok: false, activeChanged: false };
     if (this.#pushPromise) await this.#pushPromise;
@@ -615,7 +613,7 @@ export class ProfileStore {
     }
     this.#server = loaded.writable === false ? undefined : server;
     this.#serverRevision = loaded.snapshot.revision;
-    for (const id of options.discardUnsyncedProfileIds ?? []) {
+    for (const id of options.discardUnsyncedProfileIds?.() ?? []) {
       this.#discardUnsyncedProfile(id);
     }
     const capacityConflict = this.#mergeRemote(loaded.snapshot);

@@ -6,6 +6,7 @@ import type { PersistedValue } from '$shared/settings';
 import {
   createPathMetaCache,
   type HistoryProviders,
+  isSoundingNotification,
   type SignalKStore,
   type SubscribeEntry,
   type ZoneState,
@@ -409,20 +410,28 @@ export function createInstrumentsController(deps: InstrumentsDeps): InstrumentsC
     void metaCache.version;
     void deps.store.notificationsVersion;
     const notification = deps.store.notifications.get(`notifications.${def.zonesPath}`);
-    if (notification !== undefined) return 'alarm';
+    if (isSoundingNotification(notification)) return 'alarm';
     const cached = metaCache.get(def.zonesPath);
-    if (cached?.zones?.length) return zoneStateFor(value, cached.zones);
+
     // Server zones win whenever they are known. In every other state, never fetched, in flight,
     // awaiting a retry, or given up, the client defaults (shallow-depth safety bands for a stock
     // server with no configured zones) stand in: a transient fetch failure must not strip a depth
     // tile of its safety banding.
-    return zoneStateFor(value, CLIENT_DEFAULT_ZONES.get(def.zonesPath));
+    const zones = cached?.zones?.length ? cached.zones : CLIENT_DEFAULT_ZONES.get(def.zonesPath);
+    const zone = zoneStateFor(value, zones);
+    return notification !== undefined && zone === 'normal' ? 'warning' : zone;
   }
 
   function zoneAssessment(def: TileDef, reading: TileReading): string {
     void metaCache.version;
     void deps.store.notificationsVersion;
-    if (deps.store.notifications.has(`notifications.${def.zonesPath}`)) return 'Reported alarm';
+    const notification = deps.store.notifications.get(`notifications.${def.zonesPath}`);
+    if (isSoundingNotification(notification)) return 'Reported alarm';
+    if (
+      notification !== undefined &&
+      (reading.state !== 'live' || zoneState(def, reading.siValue) !== 'alarm')
+    )
+      return 'Reported warning';
     if (reading.state === 'stale') return 'Stale assessment';
     if (
       reading.state !== 'live' ||

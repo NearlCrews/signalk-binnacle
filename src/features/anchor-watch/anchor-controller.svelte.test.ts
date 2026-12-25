@@ -38,8 +38,9 @@ function controllerWith(overrides: Partial<AnchorFake>) {
 
 describe('createAnchorController drop', () => {
   const FIX = { latitude: 10, longitude: 20 };
-  function dropSetup() {
+  function dropSetup(standard = false) {
     const dropLocal = vi.fn();
+    const log = vi.fn();
     let blocked = false;
     const controller = createAnchorController({
       origin: 'http://sk',
@@ -57,11 +58,12 @@ describe('createAnchorController drop', () => {
         headingStale: false,
       } as unknown as OwnVessel,
       anchorAlarm: { update: vi.fn() } as unknown as GatedAlarm,
-      serverHasAnchorApi: () => false,
+      serverHasAnchorApi: () => standard,
+      onAnchorLogMoment: log,
       writeBlocked: () => blocked,
       getBattery: undefined,
     });
-    return { controller, dropLocal, block: () => (blocked = true) };
+    return { controller, dropLocal, log, block: () => (blocked = true) };
   }
 
   afterEach(() => vi.unstubAllGlobals());
@@ -78,6 +80,15 @@ describe('createAnchorController drop', () => {
     expect(test.controller.anchorError).toBe(
       'Server write access is unavailable. Anchor watch is running in this browser only.',
     );
+  });
+
+  it('reports a partial drop without logging an unconfirmed radius or adding a client watch', async () => {
+    const test = dropSetup(true);
+    stubFetch((url) => ({ ok: !url.endsWith('/radius') }));
+    await test.controller.onDrop();
+    expect(test.controller.anchorError).toContain('could not set the watch radius');
+    expect(test.dropLocal).not.toHaveBeenCalled();
+    expect(test.log).toHaveBeenCalledExactlyOnceWith('dropped');
   });
 
   it('falls back without an error when the server has no anchor alarm plugin', async () => {

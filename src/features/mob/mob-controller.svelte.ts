@@ -79,8 +79,8 @@ export function createMobController(deps: MobControllerDeps) {
   let mobPublishWarning = $state<string | undefined>();
   // The alarms the server would not clear from here. It clears an alarm only for the station that
   // raised it, so a cancel elsewhere must not read as cleared.
-  let refusedIds = $state<readonly string[]>([]);
-  const clearRefused = $derived(mob.remoteNotificationIds.some((id) => refusedIds.includes(id)));
+  let refusedContext = $state<string | undefined>();
+  let clearSequence = 0;
   // A broad v1 clear was published while the socket was down, so it must go back out on reconnect
   // or every other station keeps alarming forever.
   let pendingClear = false;
@@ -149,6 +149,8 @@ export function createMobController(deps: MobControllerDeps) {
   }
 
   function onTrigger(mark: MobMark | undefined): void {
+    clearSequence += 1;
+    refusedContext = undefined;
     const committed = mob.trigger(mark);
     raise(committed);
     if (committed.position) {
@@ -175,16 +177,35 @@ export function createMobController(deps: MobControllerDeps) {
     const ownMark = mob.hasLocalMark;
     activeMark = undefined;
     mobPublishWarning = undefined;
-    refusedIds = [];
+    refusedContext = undefined;
+    const sequence = ++clearSequence;
     const streamedIds = mob.remoteNotificationIds;
     mob.cancel();
-    // Without the v2 API a published normal is the only clear there is, for any station's alarm.
-    if (ownMark || streamedIds.length === 0 || !deps.notificationsApi()) publishClear();
-    if (!deps.notificationsApi() || streamedIds.length === 0) return;
-    void resolveMobNotifications(streamedIds, (id) =>
-      resolveNotification(deps.origin, deps.getToken(), id),
-    ).then((cleared) => {
-      refusedIds = streamedIds.filter((_id, index) => !cleared[index]);
+    // Only the originating station owns the broad delta. A remote alarm with no clear
+    // capability must remain active, including on older servers without the v2 API.
+    if (ownMark) publishClear();
+    if (!mob.remoteActive) return;
+    const context = mob.actionContext;
+    const token = deps.getToken();
+    if (!deps.notificationsApi() || deps.writeBlocked() || streamedIds.length === 0) {
+      if (!ownMark || streamedIds.length > 0) refusedContext = context;
+      return;
+    }
+    void resolveMobNotifications(streamedIds, (id) => {
+      if (
+        sequence !== clearSequence ||
+        token !== deps.getToken() ||
+        deps.writeBlocked() ||
+        !mob.canClearRemote(id)
+      )
+        return Promise.resolve(false);
+      return resolveNotification(deps.origin, token, id);
+    }).then((cleared) => {
+      if (
+        sequence === clearSequence &&
+        streamedIds.some((id, index) => !cleared[index] && mob.remoteNotificationIds.includes(id))
+      )
+        refusedContext = mob.actionContext;
     });
   }
 
@@ -203,7 +224,12 @@ export function createMobController(deps: MobControllerDeps) {
       return mobAlert;
     },
     get mobPublishWarning() {
-      return mobPublishWarning ?? (clearRefused ? CLEAR_REFUSED_WARNING : undefined);
+      return (
+        mobPublishWarning ??
+        (mob.remoteActive && refusedContext === mob.actionContext
+          ? CLEAR_REFUSED_WARNING
+          : undefined)
+      );
     },
   };
 }

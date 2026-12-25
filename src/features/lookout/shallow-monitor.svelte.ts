@@ -277,7 +277,12 @@ export function createShallowController(deps: ShallowControllerDeps) {
   // boat-wide zone but never quietly loosen it; loosening is the server administrator's edit, which
   // the panel's honesty note names.
   let publishBusy = $state(false);
-  let publishOutcome = $state<'idle' | ShallowPublishOutcome>('idle');
+  let publication = $state<{
+    path: string;
+    limit: number;
+    token?: string;
+    outcome: ShallowPublishOutcome;
+  }>();
   const withPublishBusy = createBusyGate(
     () => publishBusy,
     (busy) => (publishBusy = busy),
@@ -287,11 +292,15 @@ export function createShallowController(deps: ShallowControllerDeps) {
     const path = winningPath;
     const limit = effectiveLimitMeters;
     if (path === undefined || !Number.isFinite(limit) || limit <= 0) return;
-    publishOutcome = 'idle';
-    publishOutcome = await publishShallowZones(deps.origin, deps.getToken(), path, limit);
+    const token = deps.getToken();
+    publication = undefined;
+    const current = () =>
+      path === winningPath && limit === effectiveLimitMeters && token === deps.getToken();
+    const outcome = await publishShallowZones(deps.origin, token, path, limit, current);
+    if (current()) publication = { path, limit, token, outcome };
     // Read the zone straight back so the monitor immediately treats the server as the authority:
     // the server applies the meta in memory before answering, so the refetch cannot race it.
-    if (publishOutcome === 'published') metaCache.refresh();
+    if (outcome === 'published') metaCache.refresh();
   });
 
   // Keyed on the path, the cache version, and (through the cache's token read) the auth token, so
@@ -380,7 +389,13 @@ export function createShallowController(deps: ShallowControllerDeps) {
         winningPath,
         effectiveLimitMeters,
         busy: publishBusy,
-        outcome: publishOutcome,
+        outcome:
+          publication &&
+          publication.path === winningPath &&
+          publication.limit === effectiveLimitMeters &&
+          publication.token === deps.getToken()
+            ? publication.outcome
+            : 'idle',
         publish: publishZones,
       };
     },

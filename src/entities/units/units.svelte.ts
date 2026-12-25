@@ -7,6 +7,7 @@ import {
 } from '$shared/lib';
 import { binnacleStorageKey } from '$shared/persistence';
 import { enumPersistedCodec, PersistedValue } from '$shared/settings';
+import { cleanResourceId } from '$shared/signalk';
 
 // The server's unit preferences API (signalk-server 2.28 and later). The active preset is global;
 // the per-user override the admin UI honors lives in applicationData and is resolved through the
@@ -25,8 +26,8 @@ interface PresetCategories {
 export function modeFromPreset(preset: PresetCategories | undefined): UnitsMode | undefined {
   const categories = preset?.categories;
   if (!categories) return undefined;
-  const length = categories.length?.targetUnit ?? categories.depth?.targetUnit;
-  if (length === 'foot') return 'imperial';
+  const length = categoryUnit(categories, ['length', 'depth'], LENGTH_UNITS);
+  if (length === 'ft') return 'imperial';
   if (length === 'm') return 'metric';
   const temperature = categories.temperature?.targetUnit;
   if (temperature === 'F') return 'imperial';
@@ -36,6 +37,12 @@ export function modeFromPreset(preset: PresetCategories | undefined): UnitsMode 
 
 // One category's targetUnit into the profile's vocabulary; undefined leaves the family default.
 const LENGTH_UNITS: Record<string, UnitsProfile['length']> = { m: 'm', foot: 'ft', ft: 'ft' };
+const VOLUME_UNITS: Record<string, NonNullable<UnitsProfile['volume']>> = {
+  liter: 'L',
+  L: 'L',
+  gallon: 'US gal',
+  'gallon-imp': 'imp gal',
+};
 const SPEED_UNITS: Record<string, UnitsProfile['speed']> = {
   knot: 'kn',
   knots: 'kn',
@@ -67,6 +74,7 @@ const PRECIP_UNITS: Record<string, UnitsProfile['precip']> = {
 };
 const LAND_DISTANCE_UNITS: Record<string, UnitsProfile['landDistance']> = {
   km: 'km',
+  kilometer: 'km',
   mi: 'mi',
   mile: 'mi',
   miles: 'mi',
@@ -84,7 +92,7 @@ function categoryUnit<T>(
 ): T | undefined {
   for (const name of names) {
     const target = categories[name]?.targetUnit;
-    const unit = target === undefined ? undefined : unitFrom(vocabulary, target);
+    const unit = typeof target === 'string' ? unitFrom(vocabulary, target) : undefined;
     if (unit) return unit;
   }
   return undefined;
@@ -102,6 +110,7 @@ export function profileFromPreset(preset: PresetCategories | undefined): UnitsPr
   return {
     length: categoryUnit(categories, ['length', 'depth'], LENGTH_UNITS) ?? base.length,
     depth: categoryUnit(categories, ['depth', 'length'], LENGTH_UNITS) ?? base.depth,
+    volume: categoryUnit(categories, ['volume'], VOLUME_UNITS) ?? base.volume,
     speed: categoryUnit(categories, ['speed'], SPEED_UNITS) ?? base.speed,
     temperature: categoryUnit(categories, ['temperature'], TEMPERATURE_UNITS) ?? base.temperature,
     pressure: categoryUnit(categories, ['pressure'], PRESSURE_UNITS) ?? base.pressure,
@@ -119,6 +128,10 @@ export function profileWithPathUnit(
 ): UnitsProfile {
   if (target === undefined) return profile;
   switch (siUnit) {
+    case 'm3': {
+      const volume = unitFrom(VOLUME_UNITS, target);
+      return volume ? { ...profile, volume } : profile;
+    }
     case 'm/s': {
       const speed = unitFrom(SPEED_UNITS, target);
       return speed ? { ...profile, speed } : profile;
@@ -211,9 +224,10 @@ export class UnitsStore {
       fetchFn,
     );
     if (!this.#isCurrentSync(generation, base)) return;
-    if (typeof userPref?.activePreset === 'string' && userPref.activePreset) {
+    const presetName = cleanResourceId(userPref?.activePreset);
+    if (presetName) {
       const preset = await fetchJsonOrUndefined<PresetCategories>(
-        `${base}${PRESETS_PATH}/${encodeURIComponent(userPref.activePreset)}`,
+        `${base}${PRESETS_PATH}/${encodeURIComponent(presetName)}`,
         undefined,
         fetchFn,
       );

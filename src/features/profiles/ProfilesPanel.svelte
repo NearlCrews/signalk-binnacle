@@ -174,7 +174,9 @@ function useProfile(id: string): void {
 
 <SlideOver
   title="Profiles"
-  subtitle="Changes save to the active profile automatically."
+  subtitle={activeId
+    ? 'Changes save to the active profile automatically.'
+    : 'Choose or save a profile to turn on autosave.'}
   bodyFlex
   closeLabel="Close profiles panel"
   {onClose}

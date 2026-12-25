@@ -56,7 +56,9 @@ export class WorkerCore {
     this.#onFrame = onFrame as FrameCallback;
     this.#connection = new SkConnection(url, {
       onState: (state) => {
-        if (state.phase !== 'open') this.#batcher.reset();
+        // Keep the final received frame, including any alarm that arrived just before a drop.
+        // It belongs to the old generation and must precede the connection-state change.
+        if (state.phase !== 'open') this.#batcher.flushPending();
         if (state.phase === 'open') {
           this.#generation += 1;
           this.#selfContext = undefined;
@@ -233,7 +235,17 @@ export class WorkerCore {
       // AIS bucket under its own urn and only cleared after the AIS TTL; we rely on the hello-first
       // contract rather than reconciling it.
       const selfContext = cleanContext(message.self);
-      if (selfContext) this.#selfContext = selfContext;
+      if (selfContext && selfContext !== this.#selfContext) {
+        this.#selfContext = selfContext;
+        // Supply hello even on a quiet boat, without waiting for a measurement.
+        this.#onFrame?.({
+          self: new Map(),
+          connection: this.#connectionState,
+          epoch: this.#receivedAt,
+          generation: this.#generation,
+          selfContext,
+        });
+      }
       return;
     }
     reconcileDelta(message, this.#route);

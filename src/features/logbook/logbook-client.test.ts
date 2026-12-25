@@ -212,7 +212,7 @@ describe('createLogEntry', () => {
     stubFetch({ ok: false, status: 404 });
     await expect(createLogEntry(ORIGIN, 'tok', 'x')).resolves.toBe('unavailable');
     stubFetch('reject');
-    await expect(createLogEntry(ORIGIN, 'tok', 'x')).resolves.toBe('failed');
+    await expect(createLogEntry(ORIGIN, 'tok', 'x')).resolves.toBe('unknown');
   });
 
   it('refuses empty text without a request', async () => {

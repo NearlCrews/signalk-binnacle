@@ -420,9 +420,6 @@ function onCardFocusOut(event: FocusEvent): void {
     color: var(--accent);
   }
 }
-.menu-tile:active:not(:disabled):not([aria-disabled="true"]) {
-  filter: brightness(var(--brightness-press));
-}
 /* Scoped on-state: the global .is-on cannot override .menu-tile because Svelte's hash class raises
    .menu-tile's specificity above the global utility, so the accent color, border, and fill are applied
    here instead. The tile also recolors its svg icon to the accent so the shape cue complements the
@@ -447,6 +444,9 @@ function onCardFocusOut(event: FocusEvent): void {
   color: var(--text-muted);
   opacity: var(--disabled-opacity);
   cursor: default;
+}
+.menu-tile:active:not(:disabled):not([aria-disabled="true"]) {
+  filter: brightness(var(--brightness-press));
 }
 /* Capped at 2 lines so tiles within a group stay a uniform height even when one label ("Nearby
    vessels (AIS)") wraps further than its neighbors; the full label remains in the DOM for a screen

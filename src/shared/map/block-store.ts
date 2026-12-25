@@ -1,4 +1,5 @@
 import { DAY_MS } from '$shared/lib';
+import { readStorageApi } from '$shared/persistence';
 import { degradeToMemory, openIdbDatabase, reqPromise, runTransaction } from '$shared/storage';
 
 // A protocol-layer block cache for PMTiles archives. The HTTP layer cannot give these
@@ -118,7 +119,8 @@ export function createBlockStore(options: BlockStoreOptions = {}): BlockStore {
   const maxBytes = options.maxBytes ?? MAX_BYTES;
   const ttlMs = options.ttlMs ?? TTL_MS;
   const memoryMaxBytes = options.memoryMaxBytes ?? MEMORY_MAX_BYTES;
-  const factory = 'factory' in options ? options.factory : globalThis.indexedDB;
+  const factory =
+    'factory' in options ? options.factory : readStorageApi(() => globalThis.indexedDB);
   // Mirror every write to bounded memory so a mid-session degrade keeps the working set.
   const memory = memoryBlockStore(memoryMaxBytes, ttlMs);
   if (!factory) return memory;

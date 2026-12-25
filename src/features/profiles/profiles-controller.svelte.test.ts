@@ -8,7 +8,7 @@ import type {
   ProfilesState,
   RemoteProfilesSnapshot,
 } from '$entities/profile';
-import { ProfileStore } from '$entities/profile';
+import { MAX_PROFILES, ProfileStore } from '$entities/profile';
 import type { ProfileBindings } from './profile-bindings';
 import { createProfilesController } from './profiles-controller.svelte';
 
@@ -99,6 +99,39 @@ function bindings(initial: ProfileSettings): {
 }
 
 describe('createProfilesController', () => {
+  it.each([false, true])(
+    'preserves edits during an outstanding load (fallback %s)',
+    async (fallback) => {
+      const remote = profile('remote', 'Remote helm', 10, {
+        theme: 'night-red',
+        planningSpeedMps: 10,
+      });
+      const store = new ProfileStore(localAdapter());
+      const bound = bindings(settings());
+      const controller = createProfilesController({
+        store,
+        bindings: bound.bindings,
+        applyRuntime: () => undefined,
+      });
+      if (fallback) await controller.initializeFallback();
+      await tick();
+      const before = store.activeId;
+      controller.observeSettings();
+      const server = remoteAdapter([
+        { profiles: [remote], tombstones: [], defaultId: remote.id, revision: 2 },
+      ]);
+      const loading = controller.sync(server);
+      bound.set(settings({ theme: 'dusk' }));
+      controller.observeSettings();
+      await loading;
+      controller.flushAutosave();
+      expect(store.activeId).toBe(fallback ? before : remote.id);
+      expect(store.active?.settings.theme).toBe('dusk');
+      expect(bound.current().theme).toBe('dusk');
+      if (!fallback) expect(bound.current().planningSpeedMps).toBe(10);
+    },
+  );
+
   it('hydrates the remote default before seeding or applying a local starter', async () => {
     const remote = profile('remote', 'Remote helm', 10, { theme: 'dusk' });
     const store = new ProfileStore(localAdapter());
@@ -124,6 +157,54 @@ describe('createProfilesController', () => {
     expect(store.activeId).toBe(remote.id);
     expect(bound.current().theme).toBe('dusk');
   });
+
+  it.each(['startup', 'fallback', 'remote deletion', 'default'])(
+    'keeps the live setup at capacity unless startup has a default (%s)',
+    async (scenario) => {
+      const previous = profile('previous', 'Previous', 1, { theme: 'dusk' });
+      const deleting = scenario === 'remote deletion';
+      const store = new ProfileStore(
+        localAdapter(
+          deleting
+            ? { profiles: [previous], activeId: previous.id, defaultId: undefined }
+            : undefined,
+        ),
+      );
+      const bound = bindings(previous.settings);
+      const controller = createProfilesController({
+        store,
+        bindings: bound.bindings,
+        applyRuntime: () => undefined,
+      });
+      if (scenario === 'fallback') await controller.initializeFallback();
+      if (deleting) await controller.initialize();
+      const profiles = Array.from({ length: MAX_PROFILES }, (_, index) =>
+        profile(`helm-${index}`, `Helm ${index}`, 1, { theme: 'night-red' }),
+      );
+      const defaultId = scenario === 'default' ? profiles[5].id : undefined;
+      const applies = bound.applied.length;
+      await controller.sync(
+        remoteAdapter([
+          {
+            profiles,
+            defaultId,
+            tombstones: deleting ? [{ id: previous.id, deletedAt: 2 }] : [],
+            revision: 2,
+          },
+        ]),
+      );
+      expect(store.profiles).toHaveLength(MAX_PROFILES);
+      expect(store.activeId).toBe(defaultId);
+      expect(bound.current().theme).toBe(defaultId ? 'night-red' : 'dusk');
+      expect(bound.applied).toHaveLength(applies + (defaultId ? 1 : 0));
+
+      if (!defaultId) {
+        controller.apply(profiles[3].id);
+        expect(store.activeId).toBe(profiles[3].id);
+        expect(bound.current().theme).toBe('night-red');
+      }
+    },
+  );
 
   it('captures the current browser setup when synced profiles have no default', async () => {
     const remote = profile('remote', 'Remote helm', 10, { theme: 'night-red' });

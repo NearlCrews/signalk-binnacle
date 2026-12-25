@@ -18,7 +18,7 @@ against the chart, hazards, conditions, and the vessel's capabilities before nav
 5. Use the eye control to show or hide a saved track. Download exports that saved track as GeoJSON.
 6. Use **Discard** only to clear the active recording. It does not delete a saved server resource.
 
-On a secured Signal K server, Save, Save as route, Retrace track, and Delete require read and write access.
+On a secured Signal K server, Save, Save as route, Retrace track, and Delete in Saved tracks require read and write access.
 The panel explains when the current grant is read-only.
 
 Saving also requires the server to have track storage. Tracks are not a standard Signal K resource
@@ -72,6 +72,57 @@ Saved-track visibility is session UI state. It does not modify the server resour
 another display. Saved records themselves are server resources and appear on other clients that read the
 same Signal K collection.
 
+## Server tracks and GPX import
+
+Expand **Server tracks and GPX import** to check the optional Signal K Tracks API. This works
+independently of the custom resource used by **Save**. A server can support either, both, or neither.
+The active recorder works independently of these services.
+
+Binnacle checks `GET /signalk/v2/api/tracks/_providers` and uses the default provider for the list
+and each reviewed import. An empty provider map means an administrator needs to enable a Tracks
+API provider. A failed probe or list request offers **Retry**. Use **Refresh list** to check again
+after a change at another station. A reconnect or change of credentials cancels pending reviews
+and refreshes the list.
+
+The list requests `context=self` and `geometry=false` without a time limit. It shows up to 500
+tracks with names, point counts, and UTC spans when available. **Imported** means the provider sent
+an import timestamp or the older `true` flag. An older provider may omit this information. Repeated
+provider track IDs appear once. This metadata list adds no chart lines, so an import also included
+in the vessel's recording adds no duplicate overlay.
+
+### Import a passage
+
+1. Choose **Import GPX** and select one GPX file containing one track. Route and waypoint elements
+   are ignored. The limit is 5 MiB, 100,000 points, and 10,000 segments. Each segment needs at
+   least two valid positions.
+2. Check the name and confirm the passage belongs to this vessel. A provider may merge imports into
+   its recording. Do not import another boat's passage as your own.
+3. Choose **Import track**. Binnacle posts a GeoJSON MultiLineString Feature with `context` set to
+   `vessels.self` to `/signalk/v2/api/tracks`. The import preserves segment breaks and includes
+   nested `coordTimes` when every point has a time. Times must be in order and include a time zone.
+   Some providers reject tracks without times.
+
+Imports require write access. Acceptance does not guarantee that every point was stored.
+For example, the Tracks plugin can fill gaps in its recording and skip overlapping positions.
+A merged passage may appear under the existing recording. Keep your original file.
+If confirmation is lost, check the server before importing again.
+Binnacle never retries an upload automatically. Importing does not clear the active recording or
+change retrace, routes, or navigation.
+
+### Trim server history
+
+Trimming requires a timed track with a provider ID, a track ID, and confirmation from the provider
+that the track belongs to this vessel. Unattributed tracks remain read-only. Choose **Trim time
+span**, enter both UTC times, then select **Review trim**. Review the name and exact interval before selecting
+**Trim track**. This removes points at both endpoints and between them. Binnacle cannot undo a trim. Both times
+must be within the track and the interval must be shorter than the track.
+
+Secured servers require a Signal K administrator session in the browser. On unsecured servers,
+ordinary write permission applies. Binnacle sends both `from` and `to` to
+`DELETE /signalk/v2/api/tracks/{providerId:trackId}`. A provider that returns 501 cannot trim
+a span. Binnacle never retries as a whole-track deletion. Trimming does not alter a saved
+resource or the active recording.
+
 ## Saved tracks
 
 Save writes a GeoJSON `MultiLineString` Feature to:
@@ -87,7 +138,7 @@ the save request is in flight remain in a new active recording. Reads try the v2
 fall back to the v1 collection for compatibility.
 
 Incoming resources are bounded to 500 tracks and 100,000 valid points per track. Blank names fall back
-to the resource id, negative metadata is ignored, and malformed geometry is dropped. Downloads use
+to the resource id, negative metadata is ignored, and a malformed position breaks the line. Downloads use
 portable, bounded `.geojson` filenames.
 
 The server resource and the download both preserve segment geometry, the track name, source,

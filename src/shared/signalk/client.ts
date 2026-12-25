@@ -36,12 +36,10 @@ export function createSignalKClient(onWorkerFailure?: () => void): SignalKClient
   const spawn = (): void => {
     const nextWorker = new Worker(new URL('./sk.worker.ts', import.meta.url), { type: 'module' });
     worker = nextWorker;
-    nextWorker.onerror = (event) => {
+    const fail = (message: string): void => {
       if (worker !== nextWorker) return;
-      const error = new Error(
-        `Signal K worker failed to load or threw: ${event.message ?? 'unknown'}`,
-      );
-      console.error(error.message, event);
+      const error = new Error(message);
+      console.error(error.message);
       if (pendingConnect?.worker === nextWorker) {
         pendingConnect.reject(error);
         return;
@@ -54,15 +52,15 @@ export function createSignalKClient(onWorkerFailure?: () => void): SignalKClient
       });
       onWorkerFailure?.();
     };
-    nextWorker.onmessageerror = (event) => {
-      if (worker === nextWorker) {
-        console.error('Signal K worker message could not be deserialized', event);
-      }
-    };
+    nextWorker.onerror = (event) =>
+      fail(`Signal K worker failed to load or threw: ${event.message ?? 'unknown'}`);
+    nextWorker.onmessageerror = () => fail('Signal K worker message could not be deserialized');
     raw = Comlink.wrap<SignalKClientApi>(nextWorker);
   };
 
   const releaseWorker = (): void => {
+    worker.onerror = null;
+    worker.onmessageerror = null;
     raw[Comlink.releaseProxy]();
     worker.terminate();
   };
@@ -75,9 +73,10 @@ export function createSignalKClient(onWorkerFailure?: () => void): SignalKClient
     async connect(url, onFrame) {
       const connectWorker = worker;
       const connectRaw = raw;
-      frameSink = { worker: connectWorker, onFrame };
+      const sink = { worker: connectWorker, onFrame };
+      frameSink = sink;
       const guardedOnFrame = (frame: SKFrame): void => {
-        if (worker !== connectWorker || frameSink?.worker !== connectWorker) return;
+        if (frameSink !== sink) return;
         onFrame(frame);
       };
       // The worker side releases the previous call's callback proxy before replacing it (see
@@ -100,9 +99,9 @@ export function createSignalKClient(onWorkerFailure?: () => void): SignalKClient
       await raw.reconnect();
     },
     async disconnect() {
-      const disconnectWorker = worker;
+      const disconnectSink = frameSink;
       await raw.disconnect();
-      if (frameSink?.worker === disconnectWorker) frameSink = undefined;
+      if (frameSink === disconnectSink) frameSink = undefined;
     },
     restart() {
       pendingConnect?.reject(new Error('Signal K worker restarted while connecting'));

@@ -52,6 +52,32 @@
   flex: 1;
 }
 
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--control-size);
+  gap: 0.3rem;
+  padding: 0.3rem var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  /* A link styled as a button (Approve in Signal K, Sign in) reads as a button, never underlined. */
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    filter var(--transition-fast);
+}
+.btn:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: not-allowed;
+}
+
 /* One segmented-toggle treatment: a joined group of .btn children where exactly one is on. The
    control fills its row and its segments share it equally (never narrower than a touch target),
    so every segmented control reads as one equal module, in a column or beside a label. The ends
@@ -82,28 +108,6 @@
   color: var(--text-muted);
 }
 
-/* biome-ignore lint/style/noDescendingSpecificity: .btn is the base button vocabulary; the .segmented .btn rules above are intentionally more specific scoped overrides, so the cascade resolves by specificity, not source order. */
-.btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-block-size: var(--control-size);
-  gap: 0.3rem;
-  padding: 0.3rem var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-sm);
-  /* A link styled as a button (Approve in Signal K, Sign in) reads as a button, never underlined. */
-  text-decoration: none;
-  cursor: pointer;
-  transition:
-    border-color var(--transition-fast),
-    background-color var(--transition-fast),
-    filter var(--transition-fast);
-}
 @media (hover: hover) and (pointer: fine) {
   .btn:hover:not(:disabled) {
     border-color: var(--accent);
@@ -112,10 +116,6 @@
 }
 .btn:active:not(:disabled) {
   filter: brightness(var(--brightness-press));
-}
-.btn:disabled {
-  opacity: var(--disabled-opacity);
-  cursor: not-allowed;
 }
 /* The strip action: a pill at the strip's larger text with accent text on the raised surface, so a
    strip's actions read as siblings of every panel button. It stays inline and pushes to the

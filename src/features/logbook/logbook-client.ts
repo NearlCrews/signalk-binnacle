@@ -147,7 +147,7 @@ export async function createLogEntry(
   _token: string | undefined,
   text: string,
   options?: CreateLogEntryOptions,
-): Promise<ResourceMutationResult> {
+): Promise<ResourceMutationResult | 'unknown'> {
   const cleaned = cleanBoundedText(text, MAX_LOGBOOK_TEXT_LENGTH);
   if (!cleaned) return 'failed';
   const body = {
@@ -168,6 +168,6 @@ export async function createLogEntry(
       ),
     );
   } catch {
-    return 'failed';
+    return 'unknown';
   }
 }

@@ -37,8 +37,8 @@ export function mobAlertText(
   mode: UnitsMode,
 ): string {
   if (bearingRad === undefined || distanceMeters === undefined) {
-    return 'Man overboard. Steer back to the mark.';
+    return 'Man overboard. Bearing and range unavailable.';
   }
   const bearing = formatBearingOr(bearingRad);
-  return `Man overboard. Mark is ${bearing} degrees, ${spokenRange(distanceMeters, mode)}. Steer back to the mark.`;
+  return `Man overboard. Mark is ${bearing} degrees true, ${spokenRange(distanceMeters, mode)}.`;
 }

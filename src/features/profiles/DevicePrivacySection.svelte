@@ -47,6 +47,7 @@ const OWNER_LABELS: Record<string, string> = {
   'local-settings': 'settings and profiles',
   'indexed-db': 'offline browser databases',
   'cache-storage': 'offline browser caches',
+  'cache-expiration-metadata': 'offline cache history',
   'service-worker': 'offline service worker',
   'cross-tab-broadcast': 'other open Binnacle tabs',
 };
@@ -67,7 +68,7 @@ const reportText = $derived.by(() => {
       .map((failure) => failureText(failure.ownerId, failure.message))
       .join('; ');
     const sentence = /[.!?]$/.test(failures) ? failures : `${failures}.`;
-    return `Some local data could not be removed. ${sentence} Reloading shortly.`;
+    return `Some local data could not be removed. ${sentence} ${reloadPending ? 'Reloading shortly.' : 'Try again.'}`;
   }
   return report.operation === 'forget-credentials'
     ? 'Binnacle credentials were removed from this device. Reloading…'

@@ -3,6 +3,7 @@ import {
   adminSessionInit,
   asKeyedObject,
   authInit,
+  cleanResourceId,
   createWriteBlockGuard,
   fetchKeyedResource,
   SignalKResourceClient,
@@ -56,6 +57,15 @@ describe('asKeyedObject', () => {
       Array.from({ length: 10_001 }, (_, index) => [`route-${index}`, { name: `${index}` }]),
     );
     expect(asKeyedObject(body)).toBeUndefined();
+  });
+});
+
+describe('cleanResourceId', () => {
+  it('rejects dot segments and lone surrogates while accepting non-BMP text', () => {
+    for (const value of ['.', '..', '\ud800', 'bad\udfff']) {
+      expect(cleanResourceId(value)).toBeUndefined();
+    }
+    expect(cleanResourceId('boat-🚤')).toBe('boat-🚤');
   });
 });
 
@@ -176,7 +186,37 @@ describe('strArray', () => {
 describe('sendJson write-outcome listener', () => {
   afterEach(() => {
     setWriteOutcomeListener(undefined);
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it.each([200, 403])('ignores a late %i from a replaced credential', async (status) => {
+    let token = 'old';
+    const listener = vi.fn();
+    setWriteOutcomeListener(listener, () => token);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status })),
+    );
+    const pending = sendJson('http://x/r', token, 'POST', {});
+    token = 'new';
+    expect((await pending)?.status).toBe(status);
+    expect(listener).not.toHaveBeenCalled();
+    await sendJson('http://x/r', token, 'POST', {});
+    expect(listener).toHaveBeenCalledWith(status === 200, status);
+  });
+
+  it('does not deliver an earlier write to a replacement listener', async () => {
+    const listener = vi.fn();
+    setWriteOutcomeListener(listener);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 403 })),
+    );
+    const pending = sendJson('http://x/r', 'token', 'DELETE');
+    setWriteOutcomeListener(listener);
+    await pending;
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it('reports the ok flag and status of every write to the listener', async () => {

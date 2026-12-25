@@ -120,6 +120,7 @@ export class AnchorWatch {
   // The notification state string the navigator acknowledged, so the sound stays off while the
   // server keeps reporting that same grade; an escalation (a new state) sounds again.
   #ackState = $state<string | undefined>(undefined);
+  #ackActivation = $state<number | undefined>();
   #localAcknowledgeSequence = $state(0);
   // The navigator has acknowledged the current blind episode; re-arms once protection returns.
   #blindAcked = $state(false);
@@ -182,13 +183,17 @@ export class AnchorWatch {
     return isLatLon(value) ? value : undefined;
   });
 
-  #serverRadius = $derived.by<number | undefined>(() =>
-    asNumber(this.#currentRaw(SK_PATHS.anchorMaxRadius)),
-  );
+  #serverRadius = $derived.by<number | undefined>(() => {
+    const radius = asNumber(this.#currentRaw(SK_PATHS.anchorMaxRadius));
+    return radius !== undefined && radius > 0 && radius <= MAX_ANCHOR_RADIUS_M ? radius : undefined;
+  });
 
   #serverStateStale = $derived.by<boolean>(() => {
     const cell = this.#store.cell(SK_PATHS.anchorPosition);
-    return isLatLon(cell.value) && predatesReconnect(cell, this.#store.generation);
+    return (
+      isLatLon(cell.value) &&
+      (cell.serverStale !== undefined || predatesReconnect(cell, this.#store.generation))
+    );
   });
 
   // A server watch whose stream is down is blind on this display: the plugin may still be
@@ -340,7 +345,9 @@ export class AnchorWatch {
     if (this.mode !== 'server' || !this.#serverDragging) return false;
     return (
       isAcknowledgedNotification(this.#raw(SK_PATHS.anchorNotification)) ||
-      (this.#ackState !== undefined && this.#ackState === this.#notificationState)
+      (this.#ackState !== undefined &&
+        this.#ackState === this.#notificationState &&
+        this.#ackActivation === this.#store.cell(SK_PATHS.anchorNotification).activation)
     );
   }
 
@@ -439,6 +446,7 @@ export class AnchorWatch {
     if (this.blindAlarm) this.#blindAcked = true;
     if (this.mode === 'server') {
       this.#ackState = this.#notificationState;
+      this.#ackActivation = this.#store.cell(SK_PATHS.anchorNotification).activation;
       return;
     }
     this.#detector.reset();
@@ -460,6 +468,8 @@ export class AnchorWatch {
 
   #currentRaw(path: string): unknown {
     const cell = this.#store.cell(path);
-    return predatesReconnect(cell, this.#store.generation) ? undefined : cell.value;
+    return cell.serverStale !== undefined || predatesReconnect(cell, this.#store.generation)
+      ? undefined
+      : cell.value;
   }
 }

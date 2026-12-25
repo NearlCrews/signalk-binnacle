@@ -102,6 +102,12 @@ describe('coordTimes persistence', () => {
 });
 
 describe('toGeoJsonFeatureFromSegments', () => {
+  it('preserves saved resource metadata in a download', () => {
+    const metadata = { distance: 1852, timespan: 3600, source: 'external', imported: true };
+    const feature = toGeoJsonFeatureFromSegments('Old', [[p(1, 2), p(3, 4)]], metadata);
+    expect(feature.properties).toEqual({ name: 'Old', ...metadata });
+  });
+
   it('matches toGeoJsonFeature over the equivalent flat, gap-marked point list', () => {
     const flat = toGeoJsonFeature('Voyage', [p(1, 2), p(3, 4), p(5, 6, true), p(7, 8)]);
     const segments = toGeoJsonFeatureFromSegments('Voyage', [

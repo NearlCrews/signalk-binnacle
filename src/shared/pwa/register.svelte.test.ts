@@ -155,6 +155,24 @@ describe('createReloadCoordinator', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('can construct a reload coordinator when the sessionStorage getter throws', () => {
+    vi.stubGlobal('sessionStorage', undefined);
+    const reload = vi.fn();
+    try {
+      Object.defineProperty(globalThis, 'sessionStorage', {
+        configurable: true,
+        get() {
+          throw new DOMException('Storage blocked', 'SecurityError');
+        },
+      });
+      const coordinator = createReloadCoordinator(Date.now, undefined, reload);
+      coordinator.onNeedReload();
+      expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('treats a throwing storage as no prior reload', () => {
     const reload = vi.fn();
     const storage = {

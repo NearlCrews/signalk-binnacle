@@ -132,7 +132,8 @@ source, and surrounding traffic before relying on it.
   entries from the last two days, newest first, and a composer; taking a watch handoff, starting or stopping
   navigation, and dropping or raising the anchor each offer a prefilled factual entry, and nothing
   is ever logged without a tap. A pending or failed write preserves the draft, and closing the panel
-  does not discard typed text. **Refresh entries** and bounded visible-panel refreshes update the
+  does not discard typed text. If a save is unconfirmed, check recent entries before retrying.
+  **Refresh entries** and bounded visible-panel refreshes update the
   list; failures retain the accepted entries with an explanation. Access requires a Signal K
   administrator browser session, not a read-write device token. **Sign in to Signal K (new tab)**
   and **Check again** provide recovery. Absent-plugin, access, and failure states are distinct, and

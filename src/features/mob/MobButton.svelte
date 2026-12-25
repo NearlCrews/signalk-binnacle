@@ -49,14 +49,12 @@ function onButton(): void {
     return;
   }
   const age = pressMark?.position ? mob.captureAgeMs(pressMark) : undefined;
-  if (age === undefined || age >= REUSE_MAX_AGE_MS) pressMark = mob.capture();
+  if (age === undefined || age >= REUSE_MAX_AGE_MS) pressMark = mob.capturePress();
   confirming = true;
 }
 
 function onConfirm(): void {
   confirming = false;
-  // trigger() owns the fallback chain: a fix that arrived while the dialog was open is captured
-  // there, and a press with a fix commits it untouched.
   onTrigger(pressMark);
   pressMark = undefined;
 }

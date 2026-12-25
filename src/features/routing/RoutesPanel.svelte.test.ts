@@ -39,7 +39,6 @@ function renderPanel(overrides: Record<string, unknown> = {}): string {
       onActivate: vi.fn(),
       onStop: vi.fn(),
       onReverse: vi.fn(),
-      onExportGpx: vi.fn(),
       onImportGpx: vi.fn(),
       planningSpeed: new PersistedValue('route-test-speed', 5, {
         getItem: () => null,

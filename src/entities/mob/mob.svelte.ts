@@ -52,6 +52,11 @@ interface RemoteMobValue {
   position?: unknown;
   id?: unknown;
   createdAt?: unknown;
+  status?: unknown;
+}
+
+function remoteKey(path: string, value: RemoteMobValue): string {
+  return typeof value.id === 'string' ? `${path}\u0000${value.id}` : path;
 }
 
 // Whether a streamed alarm is this mark: the press time and position are immutable, so they
@@ -110,13 +115,13 @@ export class MobStore {
     for (const [path, raw] of this.#store.notifications) {
       if ((path !== SK_PATHS.mobNotification && !path.startsWith(prefix)) || !isRecord(raw))
         continue;
-      if (!isSoundingNotification(raw)) continue;
-      notifications.push({
-        path,
-        value: raw,
-        activation: this.#store.cell(path).activation,
-      });
-      if (notifications.length === MAX_REMOTE_NOTIFICATIONS) break;
+      const cell = this.#store.cell(path);
+      void cell.notificationSourcesRevision;
+      for (const value of cell.notificationSources?.raised(raw) ?? [raw]) {
+        if (!isRecord(value) || !isSoundingNotification(value)) continue;
+        notifications.push({ path, value, activation: cell.activation });
+        if (notifications.length === MAX_REMOTE_NOTIFICATIONS) return notifications;
+      }
     }
     return notifications;
   });
@@ -159,13 +164,14 @@ export class MobStore {
         value.id,
         value.position,
         value.createdAt,
+        isRecord(value.status) && value.status.canClear === true,
       ]),
     ]);
   }
 
   // The mark to render and steer to: this station's own, or the remote one when carried.
   get position(): LatLon | undefined {
-    return this.#local?.position ?? this.#remotePosition;
+    return this.#local ? this.#local.position : this.#remotePosition;
   }
 
   // A remote mark can carry the same immutable press time as the originating station.
@@ -175,9 +181,14 @@ export class MobStore {
       this.#remoteNotifications.find(({ value }) => isLatLon(value.position)) ??
       this.#remoteNotifications[0];
     const createdAt = notification?.value.createdAt;
-    if (typeof createdAt !== 'string' || createdAt.length > 128) return undefined;
+    if (typeof createdAt !== 'string' || createdAt.length > 128 || !/T\d/.test(createdAt))
+      return undefined;
     const epoch = Date.parse(createdAt);
-    return Number.isFinite(epoch) && epoch >= 0 ? epoch : undefined;
+    return Number.isFinite(epoch) &&
+      epoch >= 0 &&
+      (!this.#clock || epoch <= this.#clock.now + 60_000)
+      ? epoch
+      : undefined;
   }
 
   // No elapsed claim when the originating station did not supply a usable mark time.
@@ -247,7 +258,9 @@ export class MobStore {
       localHandled &&
       this.#remoteNotifications.every(
         ({ path, activation, value }) =>
-          this.#remoteAcknowledgedActivations[path] === activation || elsewhere(value),
+          this.#remoteAcknowledgedActivations[remoteKey(path, value)] === activation ||
+          (local !== null && this.#localAcknowledged && carriesMark(value, local)) ||
+          elsewhere(value),
       )
     );
   }
@@ -272,6 +285,17 @@ export class MobStore {
     return [...ids];
   }
 
+  canClearRemote(id: string): boolean {
+    return this.#remoteNotifications.some(
+      ({ value }) => value.id === id && isRecord(value.status) && value.status.canClear === true,
+    );
+  }
+
+  // A confirmation must never substitute a GPS fix acquired after the press.
+  capturePress(): MobMark {
+    return this.capture() ?? { epochMs: this.#clock?.now ?? Date.now() };
+  }
+
   // Snapshot the boat position and time WITHOUT committing anything: the press-time capture that
   // the confirm dialog later hands back to trigger(). Undefined without a fix.
   // The snapshot is a plain object: the store cell value is a Svelte reactive proxy, and a proxy
@@ -282,7 +306,7 @@ export class MobStore {
     if (!boat || this.#vessel.positionStale) return undefined;
     return {
       position: { latitude: boat.latitude, longitude: boat.longitude },
-      epochMs: this.#clock?.now ?? 0,
+      epochMs: this.#clock?.now ?? Date.now(),
     };
   }
 
@@ -297,7 +321,7 @@ export class MobStore {
   // confirming cannot carry the mark away from the person; with no capture (no fix at press or
   // since), the alarm still raises, position-less.
   trigger(mark?: MobMark): MobMark {
-    const candidate = mark ?? this.capture() ?? { epochMs: this.#clock?.now ?? 0 };
+    const candidate = mark ?? this.capturePress();
     const committed = validMark(candidate);
     if (!committed) throw new TypeError('Invalid man-overboard mark.');
     this.#localAcknowledged = false;
@@ -316,7 +340,10 @@ export class MobStore {
     if (this.#local) this.#localAcknowledged = true;
     if (this.#remoteActive) {
       this.#remoteAcknowledgedActivations = Object.fromEntries(
-        this.#remoteNotifications.map(({ path, activation }) => [path, activation]),
+        this.#remoteNotifications.map(({ path, value, activation }) => [
+          remoteKey(path, value),
+          activation,
+        ]),
       );
     }
   }

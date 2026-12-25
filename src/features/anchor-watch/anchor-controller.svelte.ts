@@ -1,4 +1,4 @@
-import type { AnchorWatch } from '$entities/anchor';
+import { type AnchorWatch, MAX_ANCHOR_RADIUS_M, MIN_RADIUS_M } from '$entities/anchor';
 import type { OwnVessel } from '$entities/vessel';
 import type { GatedAlarm } from '$shared/audio';
 import { isLatLon, type LatLon } from '$shared/geo';
@@ -119,6 +119,7 @@ export function createAnchorController(deps: AnchorControllerDeps) {
 
   async function performDrop(): Promise<void> {
     anchorError = undefined;
+    if (anchor.watching) return;
     const position = vessel.position;
     if (!position || vessel.positionStale) {
       anchorError = 'A fresh GPS fix is needed to drop the anchor.';
@@ -135,7 +136,15 @@ export function createAnchorController(deps: AnchorControllerDeps) {
     // the server owns the watch (and keeps alarming with the browser closed) and the stream reflects
     // it back. Any failure degrades to the client-side watch; the panel's mode line says which.
     const headingRad = vessel.headingStale ? undefined : vessel.headingRad;
-    if (await anchorTransport.drop(radius, { position, headingRad })) {
+    const transport = anchorTransport;
+    const dropped = await transport.drop(radius, { position, headingRad });
+    if (dropped === 'radius-failed') {
+      anchorError =
+        'The server accepted the drop but could not set the watch radius. Check the radius and set it again.';
+      deps.onAnchorLogMoment?.('dropped');
+      return;
+    }
+    if (dropped) {
       deps.onAnchorLogMoment?.('dropped', radius);
       return;
     }
@@ -143,7 +152,7 @@ export function createAnchorController(deps: AnchorControllerDeps) {
     // the silent local fallback would hide; surface it, then still start the local watch so the boat
     // is covered. On the plugin path a missing plugin degrades quietly, but a drop refused for lack
     // of write access has just blocked writes, and the crew must know the server is not watching.
-    if (anchorTransport.kind === 'standard') {
+    if (transport.kind === 'standard') {
       anchorError = 'Could not drop the anchor on the server. Check the connection.';
     } else if (deps.writeBlocked()) {
       anchorError = BROWSER_ONLY_ERROR;
@@ -179,23 +188,25 @@ export function createAnchorController(deps: AnchorControllerDeps) {
   const anchorAction = withBusy(performAnchorAction, false);
 
   async function onRaise(): Promise<void> {
-    const wasWatching = anchor.watching;
-    await anchorAction(
+    if (!anchor.watching) return;
+    const raised = await anchorAction(
       () => anchorTransport.raise(),
       'raise the anchor',
       () => anchor.raiseLocal(),
     );
-    // Only a raise that actually ended a watch is worth a log line.
-    if (wasWatching && !anchor.watching) deps.onAnchorLogMoment?.('raised');
+    // A successful server response can arrive before the stream reflects the raise.
+    if (raised) deps.onAnchorLogMoment?.('raised');
   }
 
   async function onSetRadius(meters: number): Promise<void> {
-    anchor.rememberRadius(meters);
-    await anchorAction(
-      () => anchorTransport.setRadius(meters),
+    if (!Number.isFinite(meters)) return;
+    const radius = Math.min(MAX_ANCHOR_RADIUS_M, Math.max(MIN_RADIUS_M, meters));
+    const saved = await anchorAction(
+      () => anchorTransport.setRadius(radius),
       'set the radius',
-      () => anchor.setRadiusLocal(meters),
+      () => anchor.setRadiusLocal(radius),
     );
+    if (saved) anchor.rememberRadius(radius);
   }
 
   async function onAnchorMoved(position: LatLon): Promise<boolean> {

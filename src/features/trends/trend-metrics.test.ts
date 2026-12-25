@@ -86,6 +86,17 @@ describe('trendAnnotation', () => {
 });
 
 describe('trendDisplayFor', () => {
+  it('uses the volume category independently of length for gallon labels and precision', () => {
+    const descriptor = {
+      display: 'volume',
+      metricPrecision: 0,
+      imperialPrecision: 1,
+    } as InstrumentTrendDescriptor;
+    const display = trendDisplayFor(descriptor, { ...METRIC_UNITS, volume: 'imp gal' });
+    expect(display.convert(0.00454609)).toBeCloseTo(1);
+    expect(display).toMatchObject({ unit: 'imp gal', digits: 1 });
+  });
+
   it('reads depth in the depth unit when it differs from the length unit', () => {
     const descriptor = {
       display: 'depth',

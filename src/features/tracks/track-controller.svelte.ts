@@ -22,6 +22,7 @@ export type TracksProvisioning = 'unknown' | 'provisioned' | 'unprovisioned';
 export interface TrackControllerDeps {
   origin: string;
   getToken: () => string | undefined;
+  getSelfContext?: () => string | undefined;
   getRecorderPoints: () => TrackPoint[];
   clearRecorderThrough: (savedThroughT: number) => void;
   // Ask the server for read/write access again after it refuses a write mid-session (a revoked
@@ -55,6 +56,8 @@ export function createTrackController(deps: TrackControllerDeps) {
   );
   let savedVersion = 0;
   let refreshGeneration = 0;
+  let session = $state(0);
+  let sessionToken: string | undefined;
 
   const savedSource: SavedTracksSource = {
     version: () => savedVersion,
@@ -63,6 +66,21 @@ export function createTrackController(deps: TrackControllerDeps) {
 
   function bumpSaved(): void {
     savedVersion += 1;
+  }
+
+  // Reopening the stream can mean a different provider now owns a given track id. Invalidate
+  // pending reviews immediately, including when the credentials change without a live stream.
+  function refreshSession(): Promise<void> {
+    session += 1;
+    const token = deps.getToken();
+    if (token !== sessionToken) {
+      sessionToken = token;
+      savedTracks = [];
+      shownSaved = new Set();
+      provisioning = 'unknown';
+      bumpSaved();
+    }
+    return refreshSavedTracks();
   }
 
   async function refreshSavedTracks(): Promise<void> {
@@ -93,9 +111,20 @@ export function createTrackController(deps: TrackControllerDeps) {
   async function onSaveTrack(name: string): Promise<boolean> {
     const points = deps.getRecorderPoints().map((point) => ({ ...point }));
     if (!hasDrawableTrack(points)) return false;
-    refreshGeneration += 1;
     const id = uuidv4();
-    const outcome = await saveTrack(origin, deps.getToken(), id, name, points);
+    const token = deps.getToken();
+    const outcome = await saveTrack(origin, token, id, name, points);
+    if (token !== deps.getToken()) {
+      // Never adopt the old identity's record into a replacement session. A confirmed save
+      // still owns its exact prefix, and only that prefix.
+      if (outcome === 'ok') {
+        deps.clearRecorderThrough(points[points.length - 1].t);
+        await refreshSavedTracks();
+        return true;
+      }
+      deps.toast.show('Access changed during the save. Check Saved tracks before trying again.');
+      return false;
+    }
     // With provisioning unconfirmed (an older server whose probe route never answered), a missing
     // tracks provider is just as likely as a connection problem, so the copy must not point at
     // only the wrong causes.
@@ -124,8 +153,13 @@ export function createTrackController(deps: TrackControllerDeps) {
   }
 
   async function onDeleteSavedTrack(id: string): Promise<void> {
-    refreshGeneration += 1;
-    const deleted = await deleteTrack(origin, deps.getToken(), id);
+    const token = deps.getToken();
+    const deleted = await deleteTrack(origin, token, id);
+    if (token !== deps.getToken()) {
+      deps.toast.show('Access changed during the deletion. Check Saved tracks.');
+      await refreshSavedTracks();
+      return;
+    }
     if (
       !accepted(
         deleted,
@@ -152,10 +186,27 @@ export function createTrackController(deps: TrackControllerDeps) {
   }
 
   function onExportSavedTrack(track: SavedTrack): void {
-    downloadGeoJsonFromSegments(track.name, track.points);
+    downloadGeoJsonFromSegments(track.name, track.points, {
+      distance: track.distanceMeters,
+      timespan: track.durationSeconds,
+      ...(track.source ? { source: track.source } : {}),
+      ...(track.imported ? { imported: true } : {}),
+    });
   }
 
   return {
+    providerTracks: {
+      origin,
+      get session() {
+        return session;
+      },
+      getToken: deps.getToken,
+      getSelfContext: deps.getSelfContext,
+      withBusy,
+      toast: deps.toast,
+      requestWriteAccess: deps.requestWriteAccess,
+    },
+    refreshSession,
     refreshSavedTracks,
     // onSaveTrack reports whether it saved, so a dropped call must answer false, not undefined.
     onSaveTrack: withBusy(onSaveTrack, false),

@@ -130,7 +130,10 @@ describe('createStreamController', () => {
         { path: SK_PATHS.name, policy: 'instant', minPeriod: 5000 },
         { path: SK_PATHS.mmsi, policy: 'instant', minPeriod: 5000 },
         { path: SK_PATHS.callsignVhf, policy: 'instant', minPeriod: 5000 },
-        { path: SK_PATHS.allNotifications, policy: 'instant', minPeriod: 1000 },
+        { path: SK_PATHS.allNotifications, policy: 'instant' },
+        { path: SK_PATHS.courseActiveRoute, policy: 'instant' },
+        { path: SK_PATHS.autopilotAll, policy: 'instant' },
+        { path: SK_PATHS.anchorPosition, policy: 'instant' },
         {
           path: SK_PATHS.closestApproach,
           context: 'vessels.*',
@@ -145,11 +148,13 @@ describe('createStreamController', () => {
     expect(test.controller.error).toBe(false);
   });
 
-  it('connects to the advertised discovery endpoint and appends the token to it', async () => {
+  it('uses the advertised same-origin endpoint and replaces the token on a grant change', async () => {
+    const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const endpoint = `${scheme}//${location.host}/proxy/stream`;
     const test = mount({
       token: 'tok',
       discoveryDoc: {
-        endpoints: { v1: { 'signalk-ws': 'wss://boat.example:3443/signalk/v1/stream' } },
+        endpoints: { v1: { 'signalk-ws': endpoint } },
       },
     });
 
@@ -157,19 +162,12 @@ describe('createStreamController', () => {
     flushSync();
     await vi.waitFor(() => expect(test.subscribe).toHaveBeenCalledOnce());
 
-    expect(test.client.connect).toHaveBeenCalledWith(
-      'wss://boat.example:3443/signalk/v1/stream?token=tok',
-      test.onFrame,
-    );
+    expect(test.client.connect).toHaveBeenCalledWith(`${endpoint}?token=tok`, test.onFrame);
 
     // A token change pushes the advertised endpoint, not the location-derived one.
     test.access.token = 'tok2';
     flushSync();
-    await vi.waitFor(() =>
-      expect(test.setUrl).toHaveBeenCalledWith(
-        'wss://boat.example:3443/signalk/v1/stream?token=tok2',
-      ),
-    );
+    await vi.waitFor(() => expect(test.setUrl).toHaveBeenCalledWith(`${endpoint}?token=tok2`));
   });
 
   it('surfaces an initial failure and retries with a fresh worker', async () => {
@@ -275,13 +273,15 @@ describe('createStreamController', () => {
     expect(test.onOpen).toHaveBeenLastCalledWith(false, undefined);
   });
 
-  it('pushes a changed token into the worker stream URL for the next reconnect', async () => {
+  it('reopens a live socket on the new grant even if the old one still looks connected', async () => {
     const test = mount({ token: 'read token' });
     test.access.resolved = true;
     flushSync();
     await vi.waitFor(() => expect(test.subscribe).toHaveBeenCalledOnce());
     expect(test.setUrl).not.toHaveBeenCalled();
 
+    test.store.connection = { phase: 'open', attempt: 0 };
+    flushSync();
     test.access.token = 'rw token';
     flushSync();
     const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -289,8 +289,8 @@ describe('createStreamController', () => {
       `${scheme}//${location.host}/signalk/v1/stream?token=rw%20token`,
     );
     expect(test.onToken).toHaveBeenLastCalledWith('rw token');
-    // The live socket is healthy, so no forced reconnect.
-    expect(test.client.reconnect).not.toHaveBeenCalled();
+    expect(test.client.reconnect).toHaveBeenCalledOnce();
+    expect(test.setUrl).toHaveBeenCalledBefore(vi.mocked(test.client.reconnect));
   });
 
   it('reconnects immediately on a token change while the stream is down', async () => {

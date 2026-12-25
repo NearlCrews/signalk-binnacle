@@ -2,7 +2,7 @@
 import MoreHorizontal from '@lucide/svelte/icons/more-horizontal';
 import type { Snippet } from 'svelte';
 import AnchoredMenu from './AnchoredMenu.svelte';
-import { createMenuFocusMachine, initializeMenuFocus, MENU_ITEM_SELECTOR } from './menu-focus';
+import { createMenuFocusMachine, MENU_ITEM_SELECTOR } from './menu-focus';
 
 interface Props {
   open: boolean;
@@ -13,6 +13,7 @@ interface Props {
 }
 
 const { open, label, onToggle, onClose, children: content }: Props = $props();
+const menuId = $props.id();
 let trigger = $state<HTMLButtonElement>();
 let surface = $state<HTMLElement>();
 
@@ -53,20 +54,23 @@ function handleKeydown(event: KeyboardEvent): void {
     aria-expanded={open}
     aria-haspopup="menu"
     bind:this={trigger}
+    aria-controls={open ? menuId : undefined}
+    onkeydown={(event) => machine.handleTrigger(event, onToggle)}
     onclick={onToggle}
   >
     <MoreHorizontal size={18} aria-hidden="true" />
   </button>
   <AnchoredMenu
     {open}
+    id={menuId}
     onClose={() => machine.close()}
-    backdropLabel={`Close ${label.toLowerCase()}`}
+    backdropLabel={`Close ${label}`}
     surfaceClass="popover-card menu-surface overflow-actions-menu"
     anchor={trigger}
     ariaLabel={label}
     role="menu"
     bind:surfaceRef={surface}
-    onPositioned={() => initializeMenuFocus(surface)}
+    onPositioned={machine.positioned}
     onKeydown={handleKeydown}
     onFocusLeft={() => machine.close()}
     onClick={handleClick}
