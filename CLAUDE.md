@@ -109,8 +109,8 @@ not have to be corrected after the fact.
   The shared strictness flags and the language target live in `tsconfig.base.json`, and the path
   aliases live once in `tsconfig.paths.json` (vite.config.ts derives its alias map and build
   target from those files, so a new slice or target change is one edit). The `typescript`
-  dependency on 6.x is only what satisfies the peers of svelte-check and typescript-eslint;
-  nothing type-checks with it. See the version note below before trying to raise it. svelte-check `--tsgo` writes transpiled Svelte files to
+  dependency on 6.x supplies the compiler API required by typescript-eslint.
+  The project runs type checks with the native compiler. See the version note below before trying to raise it. svelte-check `--tsgo` writes transpiled Svelte files to
   `.svelte-check/`, which is gitignored and ESLint-ignored. A Svelte file deleted from `src/`
   leaves a stale transpiled copy there that keeps failing the check; `.svelte-check/` is a
   disposable cache, so delete it and re-run.
@@ -199,25 +199,11 @@ not have to be corrected after the fact.
   stack uses Vite 8, Svelte 5, MapLibre GL JS 6 (used directly, not svelte-maplibre-gl), pmtiles 4, Comlink 4,
   and pbf 5.1.2 (its v5 rewrite is pure ESM with the old `Pbf` class split into `PbfReader` and
   `PbfWriter`, no default export; the radar protocol's decoder imports `PbfReader`, the encoder and
-  test fixtures import `PbfWriter`). The `typescript` package stays on 6.x, and raising it to 7 is
-  NOT an upgrade to chase: it would install a second copy of a compiler this repo already runs, and
-  break the two tools that still need the old API. TypeScript 7 stopped being a library. The whole
-  of `typescript@7.0.2`'s default export is `lib/version.cjs`, three lines returning `version` and
-  `versionMajorMinor`; there is no `lib/typescript.js`, and `lib/` holds only a binary launcher.
-  The compiler API now lives behind `./unstable/*` (`unstable/ast`, `unstable/sync`, and kin) next
-  to twenty platform Go binaries. So `createProgram`, the `TypeChecker`, the language service, and
-  `tsserver` are all unreachable from `typescript@7`, which is why every type-reading tool peer-caps
-  below it. The installed typescript-eslint 8.71.2 peers `>=4.8.4 <6.1.0`, and svelte-check 4.7.6 peers
-  `^5.0.0 || ^6.0.0`. Replacing typescript-eslint does NOT unblock it, so do not go
-  down that road: svelte-check is the binding cap and has no substitute, since `sv` is a scaffolding
-  CLI and `svelte-language-server` is an editor LSP with the same dependency. Nor is anything being
-  missed meanwhile: the check engine is `@typescript/native` (the npm alias for `typescript@^7`,
-  stable), which replaced the retired `@typescript/native-preview` dev-snapshot line (it stopped
-  publishing on 2026-07-07; TS7 nightly builds now ship as `typescript@next`). Do not reintroduce the
-  preview package. The only prize left is
-  retiring one of the two package names once the API stabilizes. WATCH TRIGGER, and it is one
-  command, not a calendar entry: re-check when `npm view svelte-check peerDependencies` admits `^7`.
-  Recheck both installed peer ranges before changing that arrangement. Node and npm floors come
+  test fixtures import `PbfWriter`).
+- The installed typescript-eslint 8.77.0 requires `>=4.8.4 <6.1.0`. Svelte-check 4.8.2 accepts
+  `^7.1.0`. Keep TypeScript 6 for the ESLint parser while running TypeScript 7 through the
+  `@typescript/native` alias. Recheck both peer ranges when updating these tools.
+  Node and npm floors come
   from `engines` and `devEngines`; CI installs the `packageManager` pin outside the checkout before
   running any repository npm command. Do not infer those requirements from an unrelated npm release.
   The PWA pipeline is
