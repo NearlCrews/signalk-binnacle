@@ -184,7 +184,7 @@
     "svelte-check": "^4.8.2",
     "terra-draw": "^1.41.1",
     "terra-draw-maplibre-gl-adapter": "^1.5.0",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "typescript-eslint": "8.77.0",
     "uplot": "^1.6.32",
     "vite": "^8.4.6",
