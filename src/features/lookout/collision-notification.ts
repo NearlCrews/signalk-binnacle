@@ -49,9 +49,11 @@ export function buildNotification(assessment: Assessment): SkNotification {
   };
 }
 
-// Whether a message is one buildNotification wrote for a danger, the only grade raised through REST.
-export function isCollisionDangerMessage(message: string): boolean {
-  return message.startsWith('Collision danger: ');
+// Whether a message is one buildNotification wrote for a danger, the only grade raised through REST,
+// about a vessel every display hears over AIS. A radar contact, always named like "Radar 7", reaches
+// only the displays following that radar, so another display cannot judge it.
+export function isSharedDangerMessage(message: string): boolean {
+  return /^Collision danger: (?!Radar \S+ CPA )/.test(message);
 }
 
 // The transport the notifier publishes through: the legacy v1 delta publish or a v2

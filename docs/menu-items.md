@@ -256,8 +256,9 @@ When planning a passage, **Use current time** resets the departure to the local 
   alarm state may be stale. Collision warnings publish as visual-only Signal K deltas, while danger
   alarms use the Notifications API with visual and sound methods. A danger alarm left behind by a
   display that closed or went to sleep is ended by any open display that has write access, a live
-  connection, a fresh position, and no danger of its own, once the alarm has gone about three
-  minutes without a refresh. Collision and shallow-water
+  connection, a fresh position, and no vessel it grades as a risk or cannot assess, once the alarm
+  has gone about three minutes without a refresh. An alarm for a radar target is left up, because
+  other displays may not follow that radar. Collision and shallow-water
   settings stay in safe numeric bounds, in SI internally, with conversion only at display inputs.
   The shallow threshold merges the server's depth zones with the locally configured limit
   conservatively: whichever bound is deeper governs, so the server can tighten the alarm but never

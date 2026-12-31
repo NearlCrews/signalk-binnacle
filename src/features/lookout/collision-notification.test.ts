@@ -3,7 +3,7 @@ import type { Assessment, DangerContact } from '$entities/collision';
 import {
   buildNotification,
   CollisionNotifier,
-  isCollisionDangerMessage,
+  isSharedDangerMessage,
   NOTIFICATION_PATH,
 } from './collision-notification';
 
@@ -68,7 +68,7 @@ describe('buildNotification', () => {
   });
 });
 
-describe('isCollisionDangerMessage', () => {
+describe('isSharedDangerMessage', () => {
   it('recognizes the message a danger publishes, and no other grade', () => {
     const danger: Assessment = { contacts: [contact()], worst: 'danger', unassessed: [] };
     const warning: Assessment = {
@@ -77,9 +77,16 @@ describe('isCollisionDangerMessage', () => {
       unassessed: [],
     };
     const clear: Assessment = { contacts: [], worst: 'clear', unassessed: [] };
-    expect(isCollisionDangerMessage(buildNotification(danger).message)).toBe(true);
-    expect(isCollisionDangerMessage(buildNotification(warning).message)).toBe(false);
-    expect(isCollisionDangerMessage(buildNotification(clear).message)).toBe(false);
+    expect(isSharedDangerMessage(buildNotification(danger).message)).toBe(true);
+    expect(isSharedDangerMessage(buildNotification(warning).message)).toBe(false);
+    expect(isSharedDangerMessage(buildNotification(clear).message)).toBe(false);
+  });
+
+  it('leaves out a radar contact, but not a vessel whose name starts the same way', () => {
+    const named = (name: string) =>
+      buildNotification({ contacts: [contact({ name })], worst: 'danger', unassessed: [] }).message;
+    expect(isSharedDangerMessage(named('Radar 7'))).toBe(false);
+    expect(isSharedDangerMessage(named('Radar Island Ferry'))).toBe(true);
   });
 });
 

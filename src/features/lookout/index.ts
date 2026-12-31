@@ -13,7 +13,7 @@ export { CollisionMute } from './collision-mute.svelte';
 export type { SkNotification } from './collision-notification';
 export {
   CollisionNotifier,
-  isCollisionDangerMessage,
+  isSharedDangerMessage,
   NOTIFICATION_PATH,
 } from './collision-notification';
 export { COLLISION_OVERLAY_ID, createCollisionOverlay } from './collision-overlay';

@@ -39,6 +39,19 @@ const DANGER: Assessment = {
 
 const CLEAR: Assessment = { unassessed: [], worst: 'clear', contacts: [] };
 
+const WARNING: Assessment = {
+  unassessed: [],
+  worst: 'warning',
+  contacts: [{ ...DANGER.contacts[0], severity: 'warning' }],
+};
+
+// Nothing grades as a risk, but only because a vessel's closest approach cannot be computed.
+const UNASSESSED: Assessment = {
+  unassessed: [{ ...DANGER.contacts[0], reason: 'own-fix-lost' }],
+  worst: 'clear',
+  contacts: [],
+};
+
 function setup(
   options: {
     assessment?: Assessment;
@@ -534,6 +547,8 @@ describe('createNotificationsController', () => {
     it.each([
       ['this display sees danger', { assessment: DANGER }],
       ['this display sees danger with its alarm off', { assessment: DANGER, alarmOff: true }],
+      ['this display still sees a warning', { assessment: WARNING }],
+      ['this display cannot assess a vessel', { assessment: UNASSESSED }],
       ['the lookout is not live', { lookoutLive: false }],
       ['writes are blocked', { writeBlocked: true }],
       ['the Notifications API is absent', { apiAvailable: false }],
@@ -549,6 +564,10 @@ describe('createNotificationsController', () => {
 
     it.each([
       ['another producer raised', { ...abandoned, message: 'Radar guard zone' }],
+      [
+        'names a radar target other displays may not see',
+        { ...abandoned, message: 'Collision danger: Radar 7 CPA 0.10 nm, TCPA 3 min' },
+      ],
       ['the server cannot clear', { ...abandoned, status: { canClear: false } }],
     ])('leaves an alarm that %s', async (_label, value) => {
       watch({}, value);
@@ -558,10 +577,37 @@ describe('createNotificationsController', () => {
 
     it('does not count time the page spent suspended', async () => {
       watch();
-      await vi.advanceTimersByTimeAsync(MINUTE);
+      // One tick short of the end, so the overdue tick that fires on waking would be the last.
+      await vi.advanceTimersByTimeAsync(2.75 * MINUTE);
       vi.setSystemTime(Date.now() + 60 * MINUTE);
-      await vi.advanceTimersByTimeAsync(MINUTE);
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
       expect(signalk.resolveNotification).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+      expect(signalk.resolveNotification).toHaveBeenCalledOnce();
+    });
+
+    it('ends an alarm that was raised again, refreshed, and abandoned again', async () => {
+      const { relay } = watch();
+      await vi.advanceTimersByTimeAsync(4 * MINUTE);
+      relay({ ...abandoned, state: 'normal' });
+      relay({ ...abandoned, message: 'Collision danger: Tug CPA 0.20 nm, TCPA 5 min' });
+      await vi.advanceTimersByTimeAsync(4 * MINUTE);
+      expect(signalk.resolveNotification).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps watching when a clear fails after the alarm dropped out of view and back', async () => {
+      let refuse!: (resolved: boolean) => void;
+      vi.mocked(signalk.resolveNotification).mockImplementationOnce(
+        () => new Promise((resolve) => (refuse = resolve)),
+      );
+      const { relay } = watch();
+      await vi.advanceTimersByTimeAsync(3 * MINUTE);
+      expect(signalk.resolveNotification).toHaveBeenCalledOnce();
+      relay({ ...abandoned, state: 'normal' });
+      relay(abandoned);
+      refuse(false);
+      await vi.advanceTimersByTimeAsync(4 * MINUTE);
+      expect(signalk.resolveNotification).toHaveBeenCalledTimes(2);
     });
 
     it('ends each alarm once, so a display that raises it again keeps it', async () => {
