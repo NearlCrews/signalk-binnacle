@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Assessment, DangerContact } from '$entities/collision';
-import { buildNotification, CollisionNotifier, NOTIFICATION_PATH } from './collision-notification';
+import {
+  buildNotification,
+  CollisionNotifier,
+  isCollisionDangerMessage,
+  NOTIFICATION_PATH,
+} from './collision-notification';
 
 function contact(over: Partial<DangerContact> = {}): DangerContact {
   return {
@@ -60,6 +65,21 @@ describe('buildNotification', () => {
     const n = buildNotification(a);
     expect(n.message).toContain('123');
     expect(n.message).not.toContain('urn:mrn');
+  });
+});
+
+describe('isCollisionDangerMessage', () => {
+  it('recognizes the message a danger publishes, and no other grade', () => {
+    const danger: Assessment = { contacts: [contact()], worst: 'danger', unassessed: [] };
+    const warning: Assessment = {
+      contacts: [contact({ severity: 'warning' })],
+      worst: 'warning',
+      unassessed: [],
+    };
+    const clear: Assessment = { contacts: [], worst: 'clear', unassessed: [] };
+    expect(isCollisionDangerMessage(buildNotification(danger).message)).toBe(true);
+    expect(isCollisionDangerMessage(buildNotification(warning).message)).toBe(false);
+    expect(isCollisionDangerMessage(buildNotification(clear).message)).toBe(false);
   });
 });
 

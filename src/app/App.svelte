@@ -1532,6 +1532,10 @@ const notificationsController = createNotificationsController({
   mob,
   genericAlarm,
   selfContext: () => store.selfContext,
+  lookoutLive: () =>
+    isConnectionOpen(store.connection.phase) &&
+    vessel.position !== undefined &&
+    !vessel.positionStale,
   log: (entry) => alarmLog.record(entry),
   ownedDepthNotificationPath: () => shallowController.ownedNotificationPath,
   anchorNotificationCovered: () => anchor.mode === 'server',

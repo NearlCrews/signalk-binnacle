@@ -49,6 +49,7 @@ function setup(
     timeTravelActive?: boolean;
     suppressed?: boolean;
     escalating?: boolean;
+    lookoutLive?: boolean;
     mobActive?: boolean;
     ownedDepthPath?: string;
     notifications?: unknown[];
@@ -80,6 +81,7 @@ function setup(
     notificationsApi: () => options.apiAvailable ?? true,
     writeBlocked: () => options.writeBlocked ?? false,
     selfContext: () => undefined,
+    lookoutLive: () => options.lookoutLive ?? true,
     client: client as never,
     collision: {
       assessment,
@@ -478,5 +480,113 @@ describe('createNotificationsController', () => {
     expect(test.controller.genericLocallyMuted).toBe(false);
     test.controller.muteGenericHere();
     expect(test.genericAlarm.muteActiveHere).toHaveBeenCalledOnce();
+  });
+
+  describe('a danger alarm whose display went away', () => {
+    const path = 'notifications.navigation.collision';
+    const MINUTE = 60_000;
+    const abandoned = {
+      id: 'left-behind',
+      state: 'alarm',
+      method: [],
+      message: 'Collision danger: Tug CPA 0.29 nm, TCPA 9 min',
+      status: { acknowledged: true, canClear: true },
+    };
+
+    function watch(options: Parameters<typeof mount>[0] = {}, value: unknown = abandoned) {
+      vi.useFakeTimers();
+      const store = new signalk.SignalKStore();
+      const frame = createFrameFactory();
+      const relay = (next: unknown) => {
+        store.applyFrame(frame({ [path]: next }));
+        flushSync();
+      };
+      relay(value);
+      const test = mount({
+        assessment: CLEAR,
+        notificationsStore: new NotificationsStore(store),
+        ...options,
+      });
+      return { ...test, relay };
+    }
+
+    it('ends the alarm once it has gone unrefreshed with no danger in sight', async () => {
+      watch();
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+      expect(signalk.resolveNotification).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+      expect(signalk.resolveNotification).toHaveBeenCalledExactlyOnceWith(
+        'http://sk',
+        'token',
+        'left-behind',
+      );
+    });
+
+    it('leaves an alarm alone while another display keeps refreshing it', async () => {
+      const { relay } = watch();
+      for (let tcpa = 8; tcpa > 0; tcpa -= 1) {
+        await vi.advanceTimersByTimeAsync(2 * MINUTE);
+        relay({ ...abandoned, message: `Collision danger: Tug CPA 0.29 nm, TCPA ${tcpa} min` });
+      }
+      expect(signalk.resolveNotification).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['this display sees danger', { assessment: DANGER }],
+      ['this display sees danger with its alarm off', { assessment: DANGER, alarmOff: true }],
+      ['the lookout is not live', { lookoutLive: false }],
+      ['writes are blocked', { writeBlocked: true }],
+      ['the Notifications API is absent', { apiAvailable: false }],
+    ])('leaves the alarm up while %s', async (_label, options) => {
+      watch(options);
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(signalk.resolveNotification).not.toHaveBeenCalledWith(
+        'http://sk',
+        'token',
+        'left-behind',
+      );
+    });
+
+    it.each([
+      ['another producer raised', { ...abandoned, message: 'Radar guard zone' }],
+      ['the server cannot clear', { ...abandoned, status: { canClear: false } }],
+    ])('leaves an alarm that %s', async (_label, value) => {
+      watch({}, value);
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(signalk.resolveNotification).not.toHaveBeenCalled();
+    });
+
+    it('does not count time the page spent suspended', async () => {
+      watch();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      vi.setSystemTime(Date.now() + 60 * MINUTE);
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(signalk.resolveNotification).not.toHaveBeenCalled();
+    });
+
+    it('ends each alarm once, so a display that raises it again keeps it', async () => {
+      const { relay } = watch();
+      await vi.advanceTimersByTimeAsync(4 * MINUTE);
+      relay({ ...abandoned, state: 'normal' });
+      relay(abandoned);
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(signalk.resolveNotification).toHaveBeenCalledOnce();
+    });
+
+    it('tries again after the server refuses', async () => {
+      vi.mocked(signalk.resolveNotification).mockResolvedValueOnce(false);
+      watch();
+      await vi.advanceTimersByTimeAsync(4 * MINUTE);
+      expect(signalk.resolveNotification).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(3 * MINUTE);
+      expect(signalk.resolveNotification).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops watching when the page is torn down', async () => {
+      watch();
+      mountedCleanups.at(-1)?.();
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(signalk.resolveNotification).not.toHaveBeenCalled();
+    });
   });
 });

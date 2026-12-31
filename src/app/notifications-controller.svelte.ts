@@ -29,6 +29,7 @@ import {
   silenceAllNotifications,
   silenceNotification,
 } from '$shared/signalk';
+import { watchAbandonedCollisionAlarm } from './abandoned-collision-alarm.svelte';
 import { createCollisionNotificationPublisher } from './collision-notification-publisher';
 
 interface NotificationsControllerDeps {
@@ -49,6 +50,8 @@ interface NotificationsControllerDeps {
   // The urn-form self context from the hello frame, for matching the v2 notification list's
   // per-entry context. A getter because it lands only once the stream delivers.
   selfContext: () => string | undefined;
+  // The stream is open and the own position is fresh, so an assessment without danger means something.
+  lookoutLive: () => boolean;
   // The session alarm chronology; the controller records raise and clear edges plus every
   // silence, acknowledge, and mute it performs. Optional so tests without a log stay valid.
   log?: (entry: { kind: AlarmLogKind; label: string; detail?: string; source?: string }) => void;
@@ -347,6 +350,8 @@ export function createNotificationsController(deps: NotificationsControllerDeps)
       untrack(() => collisionNotifier.reassert(deps.collision.alarmAssessment));
     collisionAlertUp = up;
   });
+
+  watchAbandonedCollisionAlarm(deps);
 
   $effect(() => {
     if (!deps.timeTravel.active) return;

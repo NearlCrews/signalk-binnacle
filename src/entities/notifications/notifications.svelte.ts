@@ -42,6 +42,8 @@ export interface ActiveNotification {
   acknowledgedAt?: string;
   canSilence?: boolean;
   canAcknowledge?: boolean;
+  // True only for an alarm raised through the server's API, which is the only kind it can clear.
+  canClear?: boolean;
 }
 
 const boolField = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined);
@@ -86,6 +88,7 @@ function parseNotification(
     acknowledgedAt: cleanBoundedText(status.acknowledgedAt, MAX_NOTIFICATION_TIMESTAMP_LENGTH),
     canSilence: boolField(status.canSilence),
     canAcknowledge: boolField(status.canAcknowledge),
+    canClear: boolField(status.canClear),
   };
 }
 

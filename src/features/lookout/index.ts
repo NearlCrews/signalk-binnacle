@@ -11,7 +11,11 @@ export {
 export { type AlarmVolumeSetting, createAlarmVolume } from './alarm-volume';
 export { CollisionMute } from './collision-mute.svelte';
 export type { SkNotification } from './collision-notification';
-export { CollisionNotifier, NOTIFICATION_PATH } from './collision-notification';
+export {
+  CollisionNotifier,
+  isCollisionDangerMessage,
+  NOTIFICATION_PATH,
+} from './collision-notification';
 export { COLLISION_OVERLAY_ID, createCollisionOverlay } from './collision-overlay';
 export { default as DangerStrip } from './DangerStrip.svelte';
 export { GenericAlarm, selectGenericAlarms } from './generic-alarm.svelte';

@@ -49,6 +49,11 @@ export function buildNotification(assessment: Assessment): SkNotification {
   };
 }
 
+// Whether a message is one buildNotification wrote for a danger, the only grade raised through REST.
+export function isCollisionDangerMessage(message: string): boolean {
+  return message.startsWith('Collision danger: ');
+}
+
 // The transport the notifier publishes through: the legacy v1 delta publish or a v2
 // REST-backed strategy, injected so the notifier never knows which. A returned promise is
 // fire-and-forget; the strategy owns its own degrade contract and never rejects.
