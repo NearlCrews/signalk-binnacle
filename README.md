@@ -16,18 +16,14 @@ before you leave shore to use them without internet access.
 > advisory, cross-check your primary instruments, and carry independent means
 > of navigation.
 
-## What's new in 0.24.3
+## What's new in 0.24.4
 
-- **Reach MOB in full-screen Instruments.** Chart suggestions wait until
-  you return to the chart.
-- **Read collision alerts at larger text sizes.** Closest approach distance
-  and time stack when they need more room. Chart switches keep their names.
-- **Check readings at a glance.** Heading values show true or magnetic
-  reference, wind angles include degrees, and depth labels name the reference.
-- **See warnings in low light.** Dusk and night modes improve contrast for
-  badges and counts. Trend charts follow your text size and theme.
+- **Clear leftover collision alarms.** A danger alarm no longer stays up for
+  the whole boat after the display that raised it closes or goes to sleep.
+  Another open display clears it after about three minutes, once that display
+  sees no collision risk of its own.
 
-[Release notes for 0.24.3](https://github.com/NearlCrews/signalk-binnacle/blob/main/CHANGELOG.md#v0243) · [Full changelog](https://github.com/NearlCrews/signalk-binnacle/blob/main/CHANGELOG.md)
+[Release notes for 0.24.4](https://github.com/NearlCrews/signalk-binnacle/blob/main/CHANGELOG.md#v0244) · [Full changelog](https://github.com/NearlCrews/signalk-binnacle/blob/main/CHANGELOG.md)
 
 ## Features
 

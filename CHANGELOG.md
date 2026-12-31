@@ -6,11 +6,17 @@ All notable changes to Binnacle are documented here. The format follows
 
 ## [Unreleased]
 
+<a id="v0244"></a>
+
+## [0.24.4] - 2026-12-31
+
 ### Fixed
 
 - End a collision danger alarm left on the server by a display that closed, reloaded, or went to
-  sleep. Any open display with a live position and no danger of its own clears it after about three
-  minutes without a refresh.
+  sleep. Any open display clears it after about three minutes without a refresh, as long as that
+  display has write access, a live connection, a fresh position, and no vessel it grades as a risk
+  or cannot assess. An alarm for a radar target stays up, because other displays may not see that
+  target.
 
 <a id="v0243"></a>
 
